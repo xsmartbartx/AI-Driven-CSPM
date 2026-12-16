@@ -36,10 +36,11 @@ test.describe("F01 visitor tries a scan on the marketing site", () => {
     await expect(page.getByRole("heading", { name: "Quickstart" })).toBeVisible();
     await a11y(page, "docs");
   });
-  test("F01-H3 sign-in and start-free buttons point at the app", async ({ page }) => {
+  test("F01-H3 open-app and start-free buttons point at the app", async ({ page }) => {
     await page.goto(SITE);
     await expect(page.getByRole("link", { name: "Start free" }).first()).toHaveAttribute("href", "http://localhost:5274/signup");
-    await expect(page.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "http://localhost:5274/signin");
+    // The NEXORA bar's "Open CSPM" pill replaced the site header's "Sign in" link.
+    await expect(page.getByRole("link", { name: "Open CSPM" }).first()).toHaveAttribute("href", "http://localhost:5274/signin");
   });
 });
 
