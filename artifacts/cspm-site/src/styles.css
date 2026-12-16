@@ -1,11 +1,6 @@
 @import "../../../lib/ui-tokens/tokens.css";
 
 .wrap{max-width:1120px;margin:0 auto;padding:0 24px}
-.nav{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:saturate(1.4) blur(14px);border-bottom:1px solid var(--border)}
-.nav .wrap{height:60px;display:flex;align-items:center;gap:24px}
-.nav a.link{color:var(--text-muted);text-decoration:none;font-weight:500}
-.nav a.link:hover,.nav a.link[aria-current="page"]{color:var(--text)}
-.brand{display:flex;gap:10px;align-items:center;font-weight:700;color:var(--text);text-decoration:none;font-size:15px}
 .grow{flex:1}
 .hero{padding:96px 0 56px;text-align:center}
 .eyebrow{display:inline-block;margin-bottom:16px}
@@ -34,12 +29,11 @@ p.sub{color:var(--text-muted);font-size:18px;max-width:60ch}
 ul.ticks{list-style:none;padding:0;margin:0;display:grid;gap:8px}
 ul.ticks li::before{content:"✓";color:var(--success);font-weight:700;margin-right:8px}
 .honest{border-left:3px solid var(--warning);padding-left:16px;margin-top:24px;color:var(--text-muted)}
-footer{border-top:1px solid var(--border);padding:32px 0;color:var(--text-muted);font-size:14px}
-footer .wrap{display:flex;gap:24px;flex-wrap:wrap;justify-content:space-between}
+footer.site{border-top:1px solid var(--border);padding:32px 0;color:var(--text-muted);font-size:14px}
+footer.site .wrap{display:flex;gap:24px;flex-wrap:wrap;justify-content:space-between}
 code{font-family:var(--font-mono);font-size:.92em;background:var(--surface-2);padding:1px 6px;border-radius:4px}
 .docs pre.code{margin:12px 0}
 pre.code{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-sm);padding:12px;font:13px/20px var(--font-mono);overflow:auto;white-space:pre-wrap}
 .docs h3{font:600 20px var(--font-sans);margin:32px 0 8px}
 @media (max-width:860px){.steps,.demo,.rules{grid-template-columns:1fr}.price-grid{grid-template-columns:repeat(2,1fr)}}
-@media (max-width:640px){.nav .wrap{gap:12px}.nav .brand-text,.nav .hide-s{display:none}}
 @media (max-width:520px){.price-grid{grid-template-columns:1fr}.hero{padding:56px 0 32px}}
