@@ -3,6 +3,7 @@
 name: nexora-cspm
 services:
   db:
+    mem_limit: 512m
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
@@ -20,6 +21,7 @@ services:
     networks: [internal]
 
   api:
+    mem_limit: 448m
     build:
       context: ../..
       dockerfile: deploy/oci/Dockerfile
@@ -50,6 +52,7 @@ services:
     networks: [internal]
 
   web:
+    mem_limit: 256m
     build:
       context: ../..
       dockerfile: deploy/oci/Dockerfile
