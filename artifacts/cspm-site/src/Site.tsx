@@ -222,10 +222,11 @@ export function Site() {
           <Route><section className="block"><div className="wrap"><h1 className="sec">Page not found</h1><Link href="/" className="btn primary">Back home</Link></div></section></Route>
         </Switch>
       </main>
-      <footer className="site"><div className="wrap">
+      {/* A named region, not a <footer>: the NEXORA footer after it is the page's one contentinfo. */}
+      <section className="site-footer" aria-label="About CSPM"><div className="wrap">
         <span>CSPM is in beta.</span>
         <span className="row" style={{ gap: 16 }}><Link href="/docs">Docs</Link><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link></span>
-      </div></footer>
+      </div></section>
       <NexoraFooter />
     </Router>
   );
