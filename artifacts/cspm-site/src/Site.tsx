@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Link, Route, Router, Switch, useLocation } from "wouter";
+import { Link, Route, Router, Switch } from "wouter";
 import { SAMPLE_CONFIG } from "@workspace/cspm-engine";
+import { NexoraFooter, ProductBar } from "./nexora-chrome";
 
 // Where the signed-in product lives. In production: https://app.cspm.onenexora.com
 const APP = ((import.meta as any).env?.VITE_APP_URL as string | undefined) ?? "http://localhost:5174";
@@ -12,29 +13,6 @@ const PLANS = [
   { id: "team", name: "Team", price: "$79", note: "500 scans a month", pts: ["Everything in Starter", "Higher AI allowance", "Priority support"], cta: "Contact us", hl: false },
   { id: "ent", name: "Enterprise", price: "Custom", note: "Your limits", pts: ["Single sign-on", "Custom limits", "Security review"], cta: "Contact us", hl: false },
 ];
-
-function Nav() {
-  const [loc] = useLocation();
-  const cur = (p: string) => (loc === p ? "page" : undefined);
-  return (
-    <header className="nav">
-      <div className="wrap">
-        <Link href="/" className="brand">
-          <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--accent)" /><path d="M16 6l8 3v7c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V9z" fill="none" stroke="var(--on-accent)" strokeWidth="2" /></svg>
-          <span className="brand-text">NEXORA CSPM</span>
-        </Link>
-        <nav className="row" style={{ gap: 16 }} aria-label="Site">
-          <Link href="/" className="link" aria-current={cur("/")}>Product</Link>
-          <Link href="/pricing" className="link" aria-current={cur("/pricing")}>Pricing</Link>
-          <Link href="/docs" className="link" aria-current={cur("/docs")}>Docs</Link>
-        </nav>
-        <span className="grow" />
-        <a className="link hide-s" href={`${APP}/signin`}>Sign in</a>
-        <a className="btn primary" href={`${APP}/signup`}>Start free</a>
-      </div>
-    </header>
-  );
-}
 
 function Demo() {
   const [text, setText] = useState(JSON.stringify(SAMPLE_CONFIG, null, 2));
@@ -232,8 +210,8 @@ function Docs() {
 export function Site() {
   return (
     <Router>
-      <a href="#main" className="sr-only">Skip to content</a>
-      <Nav />
+      {/* The NEXORA top bar (with its skip link) and CSPM's own nav under it. */}
+      <ProductBar openHref={`${APP}/signin`} />
       <main id="main">
         <Switch>
           <Route path="/" component={Home} />
@@ -244,10 +222,12 @@ export function Site() {
           <Route><section className="block"><div className="wrap"><h1 className="sec">Page not found</h1><Link href="/" className="btn primary">Back home</Link></div></section></Route>
         </Switch>
       </main>
-      <footer><div className="wrap">
-        <span>© NEXORA. CSPM is in beta.</span>
-        <span className="row" style={{ gap: 16 }}><a href="https://onenexora.com">NEXORA</a><a href="https://status.onenexora.com">Status</a><Link href="/docs">Docs</Link><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link></span>
-      </div></footer>
+      {/* A named region, not a <footer>: the NEXORA footer after it is the page's one contentinfo. */}
+      <section className="site-footer" aria-label="About CSPM"><div className="wrap">
+        <span>CSPM is in beta.</span>
+        <span className="row" style={{ gap: 16 }}><Link href="/docs">Docs</Link><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link></span>
+      </div></section>
+      <NexoraFooter />
     </Router>
   );
 }
