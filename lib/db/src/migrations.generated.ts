@@ -43,5 +43,9 @@ export const MIGRATIONS: { version: string; sql: string }[] = [
   {
     "version": "0011_weekly_report",
     "sql": "-- Optional weekly report email (Mondays), next to the per-scan alerts and the daily summary.\nalter table notification_settings add column if not exists weekly_report boolean not null default false;\nalter table notification_settings add column if not exists last_weekly_at timestamptz;\n"
+  },
+  {
+    "version": "0012_owner_audit",
+    "sql": "-- Every read the platform owner makes in the cross-organization owner view (/api/owner). Written and read only through\n-- the connection's own role: cspm_app gets no grant, so a tenant-scoped request cannot see or write it.\n-- org_id has no foreign key so the trail outlives a deleted organization.\ncreate table if not exists owner_audit_events (\n  id uuid primary key default gen_random_uuid(),\n  user_id uuid,\n  nexora_user_id text not null,\n  action text not null,\n  subject text,\n  org_id uuid,\n  occurred_at timestamptz not null default now()\n);\ncreate index if not exists owner_audit_events_time_idx on owner_audit_events (occurred_at desc);\ncreate index if not exists owner_audit_events_org_idx on owner_audit_events (org_id);\nalter table owner_audit_events enable row level security;\n"
   }
 ];

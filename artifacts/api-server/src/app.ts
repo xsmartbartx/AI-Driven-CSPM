@@ -21,6 +21,7 @@ import authRouter from "./routes/auth";
 import scansRouter from "./routes/scans";
 import findingsRouter from "./routes/findings";
 import teamRouter from "./routes/team";
+import ownerRouter from "./routes/owner";
 
 export function createApp(db: Db, opts: { mailer?: Mailer; aws?: AwsConnector; fetch?: typeof fetch } = {}): Express {
   const mailer = opts.mailer ?? createMailer();
@@ -58,7 +59,7 @@ export function createApp(db: Db, opts: { mailer?: Mailer; aws?: AwsConnector; f
     next();
   });
 
-  app.use("/api", healthRouter, authRouter, scansRouter, findingsRouter, teamRouter, cloudRouter, pathsRouter, notificationsRouter, suppressionsRouter, terraformRouter, kubernetesRouter, openapiRouter, briefRouter);
+  app.use("/api", healthRouter, authRouter, scansRouter, findingsRouter, teamRouter, cloudRouter, pathsRouter, notificationsRouter, suppressionsRouter, terraformRouter, kubernetesRouter, openapiRouter, briefRouter, ownerRouter);
   app.use("/api", (_req, _res, next) => next(new HttpError(404, "not_found", "Unknown endpoint")));
 
   app.use((err: any, req: Request, res: Response, _next: NextFunction) => {
