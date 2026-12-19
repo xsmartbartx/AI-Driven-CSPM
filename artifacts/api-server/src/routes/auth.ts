@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { isPlatformOwner } from "./owner";
 import { config } from "../config";
 import { conflict, forbidden, HttpError, unauthorized, bad } from "../lib/errors";
 import { hashPassword, randomToken, sha256, verifyJwt, verifyPassword } from "../lib/crypto";
@@ -24,10 +25,11 @@ const password = z.string().min(10, "Use at least 10 characters").max(200);
 
 const meOf = async (req: any, userId: string, orgId: string) => {
   const { rows } = await req.db.query(
-    `select u.id as "userId", u.email, u.name, (u.password_hash is not null) as "hasPassword", (u.email_verified_at is not null) as "emailVerified", o.id as "orgId", o.name as "orgName", o.plan, m.role
+    `select u.id as "userId", u.email, u.name, (u.password_hash is not null) as "hasPassword", (u.email_verified_at is not null) as "emailVerified", o.id as "orgId", o.name as "orgName", o.plan, m.role, u.nexora_user_id as "nexoraUserId"
      from members m join users u on u.id = m.user_id join organizations o on o.id = m.org_id where m.user_id = $1 and m.org_id = $2`, [userId, orgId]);
   const x = rows[0];
-  return { user: { id: x.userId, email: x.email, name: x.name, hasPassword: x.hasPassword, emailVerified: x.emailVerified }, org: { id: x.orgId, name: x.orgName, plan: x.plan }, role: x.role };
+  return { user: { id: x.userId, email: x.email, name: x.name, hasPassword: x.hasPassword, emailVerified: x.emailVerified }, org: { id: x.orgId, name: x.orgName, plan: x.plan }, role: x.role,
+    platformOwner: isPlatformOwner(x.nexoraUserId) }; // only shows the link: the owner routes check the pin themselves
 };
 
 r.post("/auth/signup", rateLimit("signup", 10, 3600_000), async (req, res) => {
