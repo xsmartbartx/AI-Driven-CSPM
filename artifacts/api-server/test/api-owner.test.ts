@@ -5,7 +5,9 @@ import type { Server } from "node:http";
 const SSO = "test-sso-secret-with-at-least-32-characters-ok";
 process.env["SSO_SECRET"] = SSO;
 process.env["APP_ORIGINS"] = "http://localhost:5174";
-process.env["NEXORA_OWNER_USER_IDS"] = " nx-boss , nx-other ";
+const RUN = `${process.pid}-${Date.now()}`;
+const BOSS = `nx-boss-${RUN}`;
+process.env["NEXORA_OWNER_USER_IDS"] = ` ${BOSS} , nx-other `;
 process.env["NODE_ENV"] = "test";
 
 const { openDb } = await import("@workspace/db");
@@ -52,40 +54,41 @@ async function withPassword(email: string) {
   c.cookie = res.headers.get("set-cookie")!.split(";")[0]!;
   return c;
 }
-const audit = async () => (await db.query("select nexora_user_id, subject, org_id from owner_audit_events order by occurred_at, id")).rows;
+const audit = async () => (await db.query("select nexora_user_id, subject, org_id from owner_audit_events where nexora_user_id = $1 or subject like $2 order by occurred_at, id", [BOSS, `%${RUN}%`])).rows;
+const count = async (sql: string) => Number((await db.query(sql)).rows[0].n);
 const PATHS = ["/owner/overview", "/owner/orgs", "/owner/orgs/00000000-0000-0000-0000-000000000000"];
 
 test("everyone but the pinned NEXORA user gets a 404, and nothing is audited", async () => {
-  const stranger = await viaNexora("nx-stranger", "stranger@acme.test", "nx-org-acme");
-  const local = await withPassword("local@example.com");
+  const stranger = await viaNexora(`nx-stranger-${RUN}`, `stranger-${RUN}@acme.test`, `nx-org-acme-${RUN}`);
+  const local = await withPassword(`local-${RUN}@example.com`);
   for (const c of [new Client(), stranger, local]) for (const p of PATHS) assert.equal((await c.get(p)).status, 404, p);
   assert.equal((await stranger.get("/auth/me")).json.platformOwner, false);
   assert.deepEqual(await audit(), []);
 });
 
 test("the owner sees every organization, read-only, and each read is audited", async () => {
-  await viaNexora("nx-bob", "bob@globex.test", "nx-org-globex");
-  const boss = await viaNexora("nx-boss", "boss@nexora.test", "nx-org-nexora");
+  await viaNexora(`nx-bob-${RUN}`, `bob-${RUN}@globex.test`, `nx-org-globex-${RUN}`);
+  const boss = await viaNexora(BOSS, `boss-${RUN}@nexora.test`, `nx-org-nexora-${RUN}`);
   assert.equal((await boss.get("/auth/me")).json.platformOwner, true);
   const ov = (await boss.get("/owner/overview")).json;
-  assert.equal(ov.organizations, 4);
+  assert.ok(ov.organizations >= 4 && ov.organizations <= await count("select count(*)::int n from organizations"));
   const all = (await boss.get("/owner/orgs")).json;
-  assert.equal(all.total, 4);
-  const found = (await boss.get("/owner/orgs?q=BOB@")).json;
-  assert.deepEqual(found.items.map((o: any) => o.nexoraOrgId), ["nx-org-globex"]);
+  assert.ok(all.total >= 4);
+  const found = (await boss.get(`/owner/orgs?q=BOB-${RUN}@`)).json;
+  assert.deepEqual(found.items.map((o: any) => o.nexoraOrgId), [`nx-org-globex-${RUN}`]);
   const detail = (await boss.get(`/owner/orgs/${found.items[0].id}`)).json;
-  assert.deepEqual(detail.members.map((m: any) => m.email), ["bob@globex.test"]);
+  assert.deepEqual(detail.members.map((m: any) => m.email), [`bob-${RUN}@globex.test`]);
   assert.equal(detail.org.stripe_customer_id, undefined);
   assert.equal((await boss.get("/owner/orgs/00000000-0000-0000-0000-000000000000")).status, 404);
   assert.equal((await boss.get("/owner/orgs/not-a-uuid")).status, 400);
   const rows = await audit();
   assert.equal(rows.length, 4);
-  assert.ok(rows.every((r: any) => r.nexora_user_id === "nx-boss"));
+  assert.ok(rows.every((r: any) => r.nexora_user_id === BOSS));
   assert.equal(rows[3].org_id, found.items[0].id);
 });
 
 test("an empty pin turns the view off, even for the owner", async () => {
-  const boss = await viaNexora("nx-boss", "boss@nexora.test", "nx-org-nexora");
+  const boss = await viaNexora(BOSS, `boss-${RUN}@nexora.test`, `nx-org-nexora-${RUN}`);
   const saved = config.ownerUserIds;
   config.ownerUserIds = [];
   try {
@@ -96,5 +99,7 @@ test("an empty pin turns the view off, even for the owner", async () => {
 
 test("a tenant-scoped connection cannot read the owner audit trail", async () => {
   const org = (await db.query("select id from organizations limit 1")).rows[0].id;
-  await assert.rejects(db.scoped(org).query("select * from owner_audit_events"));
+  const scoped = db.scoped(org);
+  try { await assert.rejects(scoped.query("select * from owner_audit_events")); }
+  finally { await scoped.release(true); } // hand the pooled connection back, or closing the pool waits forever
 });
