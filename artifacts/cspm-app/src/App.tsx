@@ -11,10 +11,11 @@ import { Planned } from "./pages/Planned";
 import { Cloud } from "./pages/Cloud";
 import { AttackPaths } from "./pages/Paths";
 import { Report } from "./pages/Report";
+import { OwnerOrg, OwnerOrgs } from "./pages/Owner";
 import { AuthPage, ForgotPasswordPage, InvitePage, ResetPasswordPage, VerifyEmailPage } from "./pages/Auth";
 
 export type Role = "owner" | "admin" | "analyst" | "viewer";
-export interface Me { user: { id: string; email: string; name: string | null; hasPassword: boolean; emailVerified: boolean }; org: { id: string; name: string; plan: string }; role: Role }
+export interface Me { user: { id: string; email: string; name: string | null; hasPassword: boolean; emailVerified: boolean }; org: { id: string; name: string; plan: string }; role: Role; platformOwner?: boolean }
 interface Ctx { me: Me; setMe: (m: Me | null) => void; can: (min: Role) => boolean; toast: (m: string) => void }
 const RANK: Record<Role, number> = { viewer: 1, analyst: 2, admin: 3, owner: 4 };
 const C = createContext<Ctx>(null as never);
@@ -46,6 +47,9 @@ const NAV: { h?: string; to: string; label: string; icon: keyof typeof ICONS; mi
   { to: "/settings", label: "Settings", icon: "cog" },
 ];
 
+// Only for the platform owner (/auth/me says so); the owner endpoints check the pin themselves.
+const OWNER_NAV: (typeof NAV)[number] = { h: "Platform", to: "/owner", label: "All organizations", icon: "users" };
+
 function Shell({ children }: { children: ReactNode }) {
   const { me, can, setMe } = useMe();
   const [loc] = useLocation();
@@ -60,7 +64,7 @@ function Shell({ children }: { children: ReactNode }) {
           NEXORA CSPM
         </Link>
         <nav className="nav">
-          {NAV.filter((n) => !n.min || can(n.min)).map((n) => (
+          {[...NAV.filter((n) => !n.min || can(n.min)), ...(me.platformOwner ? [OWNER_NAV] : [])].map((n) => (
             <div key={n.to}>
               {n.h && <div className="nav-h">{n.h}</div>}
               <Link href={n.to} aria-current={active(n.to) ? "page" : undefined}>
@@ -146,6 +150,8 @@ export function App() {
                   <Route path="/team" component={Team} />
                   <Route path="/audit" component={Audit} />
                   <Route path="/settings" component={Settings} />
+                  <Route path="/owner" component={OwnerOrgs} />
+                  <Route path="/owner/:id">{(p) => <OwnerOrg id={p.id} />}</Route>
                   <Route path="/planned/:name">{(p) => <Planned name={p.name} />}</Route>
                   <Route><div className="card empty"><h2>Page not found</h2><Link href="/" className="btn primary">Back to overview</Link></div></Route>
                 </Switch>

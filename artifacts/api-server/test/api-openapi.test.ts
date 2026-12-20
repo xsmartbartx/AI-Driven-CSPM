@@ -41,6 +41,7 @@ const PEOPLE_ONLY = new Set([
   "GET /api-keys", "POST /api-keys", "DELETE /api-keys/:id", "POST /billing/checkout", "POST /billing/portal", "POST /billing/webhook",
   "POST /cloud-accounts", "POST /cloud-accounts/:id/verify", "GET /cloud-accounts/:id/setup", "PATCH /cloud-accounts/:id", "DELETE /cloud-accounts/:id",
   "GET /notifications", "PUT /notifications", "POST /notifications/test", "POST /suppressions", "DELETE /suppressions/:id", "POST /findings/:id/explain", "GET /openapi.json",
+  "GET /owner/overview", "GET /owner/orgs", "GET /owner/orgs/:id", // platform owner only, signed in through NEXORA
 ]);
 
 test("the document is well formed: every reference resolves and every operation states its role and the 401", () => {
