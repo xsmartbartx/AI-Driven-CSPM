@@ -41,10 +41,9 @@ services:
       SSO_SECRET: ${SSO_SECRET:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       MAIL_FROM: ${MAIL_FROM:-}
-      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
-      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
-      STRIPE_PRICE_STARTER: ${STRIPE_PRICE_STARTER:-}
-      STRIPE_PORTAL_CONFIG: ${STRIPE_PORTAL_CONFIG:-}
+      # Plans come from NEXORA Core (push to /api/internal/org-plan + hourly pull). Same value as Core's CSPM_SYNC_SECRET.
+      NEXORA_SYNC_SECRET: ${NEXORA_SYNC_SECRET:-}
+      NEXORA_API_URL: ${NEXORA_API_URL:-https://api.onenexora.com}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       CSPM_AWS_ACCOUNT_ID: ${CSPM_AWS_ACCOUNT_ID:-}
       SCHEDULER: ${SCHEDULER:-1}

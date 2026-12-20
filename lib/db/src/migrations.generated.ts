@@ -43,5 +43,9 @@ export const MIGRATIONS: { version: string; sql: string }[] = [
   {
     "version": "0011_weekly_report",
     "sql": "-- Optional weekly report email (Mondays), next to the per-scan alerts and the daily summary.\nalter table notification_settings add column if not exists weekly_report boolean not null default false;\nalter table notification_settings add column if not exists last_weekly_at timestamptz;\n"
+  },
+  {
+    "version": "0012_core_plans",
+    "sql": "-- Billing moved to NEXORA Core (NEXORA ADR-0021): plans are bought in the NEXORA Console and Core tells CSPM the plan\n-- of each NEXORA organization. Plan ids follow Core's cspm catalog: free, starter, pro, business, scale.\n-- The legacy billing_state and stripe_events tables and organizations.stripe_customer_id are left in place, unwritten.\nalter table organizations drop constraint if exists organizations_plan_check;\nupdate organizations set plan = 'pro' where plan = 'team';\nupdate organizations set plan = 'scale' where plan = 'enterprise';\nalter table organizations add constraint organizations_plan_check check (plan in ('free','starter','pro','business','scale'));\n\n-- The plan Core gave a NEXORA organization, keyed by its id, so a plan bought before the organization first signs in\n-- to CSPM applies when it does. No grants: tenant requests cannot read or change it.\ncreate table if not exists core_plans (\n  nexora_org_id text primary key,\n  plan text not null check (plan in ('free','starter','pro','business','scale')),\n  as_of bigint,                             -- Core's clock (unix seconds); an older update is ignored\n  current_period_end timestamptz,\n  complimentary boolean not null default false,\n  updated_at timestamptz not null default now()\n);\n"
   }
 ];

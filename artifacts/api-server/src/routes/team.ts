@@ -107,86 +107,11 @@ r.delete("/api-keys/:id", requireRole("admin"), async (req, res) => {
   res.json({ ok: true });
 });
 
-r.get("/usage", requireRole("viewer"), async (req, res) => res.json({ ...(await usageOf(req.db, req.auth!.orgId)), plans: Object.entries(PLANS).map(([id, p]) => ({ id, ...p })) }));
-
-// ---- billing (Stripe, test mode until you swap keys) ----
-r.post("/billing/checkout", requireRole("owner"), async (req, res) => {
-  if (!config.stripeSecret || !config.stripeStarterPrice) throw new HttpError(503, "billing_not_configured", "Billing is not set up yet");
-  const org = (await req.db.query("select plan, stripe_customer_id from organizations where id = $1", [req.auth!.orgId])).rows[0];
-  // a second subscription would keep billing while the first is forgotten: send subscribed orgs to the portal
-  if (org.plan !== "free") throw conflict("This organization already has a paid plan. Manage it in the billing portal.", "already_subscribed");
-  const body = new URLSearchParams({
-    mode: "subscription", "line_items[0][price]": config.stripeStarterPrice, "line_items[0][quantity]": "1",
-    client_reference_id: req.auth!.orgId, success_url: `${config.appUrl}/usage?upgraded=1`, cancel_url: `${config.appUrl}/usage`,
-  });
-  if (org.stripe_customer_id) body.set("customer", org.stripe_customer_id); // reuse the customer, do not create a second one
-  await req.db.release(); // no pooled connection held during the Stripe call
-  const s = await fetch("https://api.stripe.com/v1/checkout/sessions", { method: "POST", headers: { authorization: `Bearer ${config.stripeSecret}`, "content-type": "application/x-www-form-urlencoded" }, body, signal: AbortSignal.timeout(15000) });
-  const j: any = await s.json();
-  if (!s.ok || !j.url) throw new HttpError(502, "billing_error", "Could not start checkout");
-  await audit(req, "billing.checkout_started");
-  res.json({ url: j.url });
-});
-
-export function verifyStripeSignature(raw: Buffer, header: string, secret: string, now = Date.now()): boolean {
-  // during secret rotation Stripe sends one v1 per active secret: accept if ANY verifies
-  const pairs = header.split(",").map((p) => p.split("=") as [string, string]);
-  const t = Number(pairs.find(([k]) => k === "t")?.[1]);
-  const sigs = pairs.filter(([k]) => k === "v1").map(([, v]) => v);
-  if (!t || Math.abs(now / 1000 - t) > 300 || sigs.length === 0) return false;
-  const signed = `${t}.${raw.toString("utf8")}`;
-  return sigs.some((v) => verifyHmacHex(secret, signed, v));
-}
-
-r.post("/billing/portal", requireRole("owner"), async (req, res) => {
-  if (!config.stripeSecret) throw new HttpError(503, "billing_not_configured", "Billing is not set up yet");
-  const cust = (await req.db.query("select stripe_customer_id from organizations where id = $1", [req.auth!.orgId])).rows[0]?.stripe_customer_id;
-  if (!cust) throw bad("This organization has no subscription to manage", "no_subscription");
-  await req.db.release();
-  const s = await fetch("https://api.stripe.com/v1/billing_portal/sessions", { method: "POST", headers: { authorization: `Bearer ${config.stripeSecret}`, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ customer: cust, return_url: `${config.appUrl}/usage`, ...(config.stripePortalConfig ? { configuration: config.stripePortalConfig } : {}) }), signal: AbortSignal.timeout(15000) });
-  const j: any = await s.json();
-  if (!s.ok || !j.url) throw new HttpError(502, "billing_error", "Could not open the billing portal");
-  res.json({ url: j.url });
-});
-
-r.post("/billing/webhook", async (req, res) => {
-  if (!config.stripeWebhookSecret) throw new HttpError(503, "billing_not_configured", "Billing is not set up yet");
-  if (!req.rawBody || !verifyStripeSignature(req.rawBody, String(req.headers["stripe-signature"] ?? ""), config.stripeWebhookSecret)) throw bad("Invalid signature", "bad_signature");
-  const ev = req.body;
-  if (typeof ev?.id !== "string") throw bad("Bad event");
-  // Record + apply in ONE transaction: if applying fails the event is not marked seen, so Stripe's retry works.
-  const duplicate = await req.db.tx(async (q) => {
-    const first = await q.query("insert into stripe_events (id) values ($1) on conflict do nothing returning id", [ev.id]);
-    if (!first.rows[0]) return true;
-    const obj = ev.data?.object ?? {};
-    // Stripe does not guarantee delivery order. Keep the newest known state per customer (by event time) and
-    // derive the organization's plan from it, so a late "checkout completed" cannot undo an earlier cancellation.
-    const at = Number(ev.created) || Math.floor(Date.now() / 1000);
-    const customer: string | undefined = obj.customer ?? undefined;
-    const setState = (plan: string) => q.query(
-      "insert into billing_state (customer, plan, event_at) values ($1,$2,to_timestamp($3)) on conflict (customer) do update set plan = excluded.plan, event_at = excluded.event_at where billing_state.event_at <= excluded.event_at",
-      [customer, plan, at]);
-    const apply = () => q.query("update organizations set plan = (select plan from billing_state where customer = $1), updated_at = now() where stripe_customer_id = $1", [customer]);
-    if (customer) {
-      if (ev.type === "checkout.session.completed" && obj.client_reference_id) {
-        await setState("starter");
-        await q.query("update organizations set stripe_customer_id = $2 where id = $1", [obj.client_reference_id, customer]);
-        await apply();
-      } else if (ev.type === "customer.subscription.deleted" || (ev.type === "customer.subscription.updated" && ["canceled", "unpaid", "incomplete_expired"].includes(obj.status))) {
-        await setState("free");
-        await apply();
-      } else if (ev.type === "customer.subscription.updated" && ["active", "trialing"].includes(obj.status)) {
-        await setState("starter");
-        await apply();
-      } else if (ev.type === "invoice.payment_failed") {
-        const o = (await q.query("select id from organizations where stripe_customer_id = $1", [customer])).rows[0];
-        if (o) await q.query("insert into audit_events (org_id, action, target) values ($1,'billing.payment_failed',$2)", [o.id, String(obj.id ?? "")]);
-      }
-    }
-    return false;
-  });
-  res.json({ ok: true, ...(duplicate ? { duplicate: true } : {}) });
-});
+r.get("/usage", requireRole("viewer"), async (req, res) => res.json({
+  ...(await usageOf(req.db, req.auth!.orgId)),
+  plans: Object.entries(PLANS).map(([id, p]) => ({ id, ...p })),
+  manageUrl: `${config.nexoraConsoleUrl.replace(/\/$/, "")}/billing`, // plans are bought in the NEXORA Console
+}));
 
 export const _roles: Role[] = (Object.keys(ROLE_RANK) as Role[]);
 export default r;

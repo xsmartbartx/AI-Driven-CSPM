@@ -673,9 +673,8 @@ test.describe("F08 quota and upgrade", () => {
     await expect(page.getByText("You have used all scans on your plan this month.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Run scan" })).toBeDisabled();
     await page.goto("/usage");
-    await expect(page.getByRole("button", { name: "Upgrade" })).toBeVisible();
-    await page.getByRole("button", { name: "Upgrade" }).click();
-    await expect(page.getByText("Billing is not set up yet")).toBeVisible(); // no Stripe keys in e2e
+    // plans are bought in the NEXORA Console
+    await expect(page.getByRole("link", { name: "Upgrade in NEXORA" })).toHaveAttribute("href", /\/billing$/);
   });
 });
 

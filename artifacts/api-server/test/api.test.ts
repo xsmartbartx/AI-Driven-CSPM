@@ -5,18 +5,16 @@ import type { Server } from "node:http";
 
 const SSO = "test-sso-secret-with-at-least-32-characters-ok"; // the API and the Nexora helper both require 32+
 process.env["SSO_SECRET"] = SSO;
-process.env["STRIPE_WEBHOOK_SECRET"] = "whsec_test";
 process.env["APP_ORIGINS"] = "http://localhost:5174";
-process.env["STRIPE_SECRET_KEY"] = "sk_test_dummy_never_called";
-process.env["STRIPE_PRICE_STARTER"] = "price_dummy";
-process.env["STRIPE_PORTAL_CONFIG"] = "bpc_test_config";
+const CORE = "core-sync-secret";
+process.env["NEXORA_SYNC_SECRET"] = CORE;
 process.env["NODE_ENV"] = "test";
 
 const { openDb } = await import("@workspace/db");
 const { createApp } = await import("../src/app.ts");
 const { signJwt } = await import("../src/lib/crypto.ts");
 const { resetRateLimits } = await import("../src/lib/ratelimit.ts");
-const { verifyStripeSignature } = await import("../src/routes/team.ts");
+const corePlans = await import("../src/services/core-plans.ts");
 const { SAMPLE_CONFIG } = await import("@workspace/cspm-engine");
 const { resendMailer } = await import("../src/services/mail.ts");
 
@@ -413,67 +411,6 @@ test("account deletion: needs password, deletes data, protects sole owner of a s
   assert.equal((await db.query("select 1 from organizations where id = $1", [me.org.id])).rows.length, 1);
 });
 
-test("Stripe webhook: signature, idempotency, plan change", async () => {
-  const { me } = await signup();
-  const body = JSON.stringify({ id: `evt_${Date.now()}`, type: "checkout.session.completed", data: { object: { client_reference_id: me.org.id, customer: `cus_123_${RUN}` } } });
-  const sign = (b: string, t = Math.floor(Date.now() / 1000), secret = "whsec_test") => `t=${t},v1=${createHmac("sha256", secret).update(`${t}.${b}`).digest("hex")}`;
-  const post = (b: string, sig: string) => fetch(base + "/billing/webhook", { method: "POST", headers: { "content-type": "application/json", "stripe-signature": sig }, body: b });
-  assert.equal((await post(body, sign(body, undefined, "wrong"))).status, 400);
-  assert.equal((await post(body, sign(body, 1000))).status, 400);
-  assert.equal((await post(body, "garbage")).status, 400);
-  assert.equal((await post(body, sign(body))).status, 200);
-  assert.equal((await db.query("select plan from organizations where id = $1", [me.org.id])).rows[0]!.plan, "starter");
-  await db.query("update organizations set plan = 'free' where id = $1", [me.org.id]);
-  const dup = await post(body, sign(body));
-  assert.equal(((await dup.json()) as any).duplicate, true);
-  assert.equal((await db.query("select plan from organizations where id = $1", [me.org.id])).rows[0]!.plan, "free");
-  assert.equal(verifyStripeSignature(Buffer.from(body), sign(body), "whsec_test"), true);
-});
-
-test("Stripe: subscription lifecycle events; a failed handler is not marked seen", async () => {
-  const { me } = await signup();
-  const sign = (b: string) => { const t = Math.floor(Date.now() / 1000); return `t=${t},v1=${createHmac("sha256", "whsec_test").update(`${t}.${b}`).digest("hex")}`; };
-  const send = (ev: object) => { const b = JSON.stringify(ev); return fetch(base + "/billing/webhook", { method: "POST", headers: { "content-type": "application/json", "stripe-signature": sign(b) }, body: b }); };
-  const plan = async () => (await db.query("select plan from organizations where id = $1", [me.org.id])).rows[0]!.plan;
-  const id = () => `evt_${Math.random()}`;
-  await send({ id: id(), type: "checkout.session.completed", data: { object: { client_reference_id: me.org.id, customer: `cus_life_${RUN}` } } });
-  assert.equal(await plan(), "starter");
-  await send({ id: id(), type: "customer.subscription.updated", data: { object: { customer: `cus_life_${RUN}`, status: "past_due" } } });
-  assert.equal(await plan(), "starter");
-  await send({ id: id(), type: "invoice.payment_failed", data: { object: { customer: `cus_life_${RUN}`, id: "in_1" } } });
-  assert.ok((await db.query("select 1 from audit_events where org_id = $1 and action = 'billing.payment_failed'", [me.org.id])).rows.length);
-  await send({ id: id(), type: "customer.subscription.updated", data: { object: { customer: `cus_life_${RUN}`, status: "canceled" } } });
-  assert.equal(await plan(), "free");
-  const evId = id();
-  const bad = await send({ id: evId, type: "checkout.session.completed", data: { object: { client_reference_id: "not-a-uuid", customer: `cus_x_${RUN}` } } });
-  assert.equal(bad.status, 500);
-  assert.equal((await db.query("select 1 from stripe_events where id = $1", [evId])).rows.length, 0);
-});
-
-test("billing portal sessions use the configured portal configuration (the one the setup script created)", async () => {
-  const { c, me } = await signup();
-  await db.query("update organizations set plan = 'starter', stripe_customer_id = $2 where id = $1", [me.org.id, `cus_portal_${RUN}`]);
-  const real = globalThis.fetch; let seen: { url: string; body: URLSearchParams } | null = null;
-  globalThis.fetch = (async (url: any, init: any) => {
-    if (String(url).startsWith("https://api.stripe.com/")) { seen = { url: String(url), body: new URLSearchParams(init.body) }; return new Response(JSON.stringify({ url: "https://billing.example.test/session" }), { status: 200 }); }
-    return real(url, init);
-  }) as typeof fetch;
-  try {
-    const r = await c.post("/billing/portal");
-    assert.equal(r.status, 200, r.text); assert.equal(r.json.url, "https://billing.example.test/session");
-  } finally { globalThis.fetch = real; }
-  assert.equal(seen!.url, "https://api.stripe.com/v1/billing_portal/sessions");
-  assert.equal(seen!.body.get("configuration"), "bpc_test_config"); assert.equal(seen!.body.get("customer"), `cus_portal_${RUN}`);
-});
-
-test("billing: no portal without a subscription; second checkout is refused for a paid org", async () => {
-  const { c, me } = await signup();
-  assert.equal((await c.post("/billing/portal")).json.error.code, "no_subscription");
-  await db.query("update organizations set plan = 'starter' where id = $1", [me.org.id]);
-  const r = await c.post("/billing/checkout");
-  assert.equal(r.status, 409);
-  assert.equal(r.json.error.code, "already_subscribed");
-});
 
 test("invite acceptance by an existing user who signed out everywhere still yields a working session", async () => {
   const a = await signup();
@@ -541,30 +478,59 @@ test("two owners cannot demote each other at the same time (last owner survives)
   assert.equal(owners, 1);
 });
 
-test("Stripe: out-of-order events and multiple v1 signatures", async () => {
-  const { me } = await signup();
-  const sigFor = (b: string, t: number, secret = "whsec_test") => createHmac("sha256", secret).update(`${t}.${b}`).digest("hex");
-  const send = (ev: object, header?: (b: string, t: number) => string) => {
-    const b = JSON.stringify(ev); const t = Math.floor(Date.now() / 1000);
-    return fetch(base + "/billing/webhook", { method: "POST", headers: { "content-type": "application/json", "stripe-signature": header ? header(b, t) : `t=${t},v1=${sigFor(b, t)}` }, body: b });
-  };
-  const org = async () => (await db.query("select plan, stripe_customer_id from organizations where id = $1", [me.org.id])).rows[0]!;
-  const T = Math.floor(Date.now() / 1000);
-  // the cancellation (newer) arrives BEFORE the checkout (older)
-  assert.equal((await send({ id: `evt_${Math.random()}`, created: T + 10, type: "customer.subscription.deleted", data: { object: { customer: `cus_ooo_${RUN}` } } })).status, 200);
-  assert.equal((await send({ id: `evt_${Math.random()}`, created: T, type: "checkout.session.completed", data: { object: { client_reference_id: me.org.id, customer: `cus_ooo_${RUN}` } } })).status, 200);
-  const o = await org();
-  assert.equal(o.stripe_customer_id, `cus_ooo_${RUN}`);
-  assert.equal(o.plan, "free"); // the late checkout did not resurrect the cancelled subscription
-  // a newer event still wins
-  await send({ id: `evt_${Math.random()}`, created: T + 20, type: "customer.subscription.updated", data: { object: { customer: `cus_ooo_${RUN}`, status: "active" } } });
-  assert.equal((await org()).plan, "starter");
-  // rotation: several v1 entries, only one valid, in either position
-  const ev = () => ({ id: `evt_${Math.random()}`, created: T + 30, type: "customer.subscription.deleted", data: { object: { customer: `cus_ooo_${RUN}` } } });
-  assert.equal((await send(ev(), (b, t) => `t=${t},v1=${"0".repeat(64)},v1=${sigFor(b, t)}`)).status, 200);
-  assert.equal((await org()).plan, "free");
-  assert.equal((await send(ev(), (b, t) => `t=${t},v1=${sigFor(b, t)},v1=${"0".repeat(64)}`)).status, 200);
-  assert.equal((await send(ev(), (b, t) => `t=${t},v1=${"0".repeat(64)},v1=${sigFor(b, t, "wrong")}`)).status, 400);
+// ---- plans come from NEXORA Core ----
+const NX_ORG = `org_cspm${RUN.replace(/[^A-Za-z0-9]/g, "")}`;
+const corePost = (payload: object, secret = CORE, ts = Math.floor(Date.now() / 1000)) => {
+  const b = JSON.stringify(payload);
+  const sig = createHmac("sha256", secret).update(`${ts}.${b}`).digest("hex");
+  return fetch(base + "/internal/org-plan", { method: "POST", headers: { "content-type": "application/json", "x-nexora-timestamp": String(ts), "x-nexora-signature": sig }, body: b });
+};
+const corePlan = (plan: string, asOf = Math.floor(Date.now() / 1000), org = NX_ORG) =>
+  ({ clerk_org_id: org, product: "cspm", plan_id: plan, as_of: asOf, current_period_end: null, complimentary: false });
+const ssoInto = async (org: string) => {
+  const c = new Client();
+  const tok = signJwt({ sub: `nx-${org}`, email: `${org}@example.com`, name: "Pat", org, orgName: "Acme", jti: `jti-${Math.random()}` }, SSO, 120);
+  assert.equal((await c.get(`/auth/sso?token=${tok}`)).status, 302);
+  return c;
+};
+
+test("Core plan push: signature, validation, as_of ordering", async () => {
+  assert.equal((await corePost(corePlan("pro"), "wrong")).status, 401);
+  assert.equal((await corePost(corePlan("pro"), CORE, 1000)).status, 401);
+  assert.equal((await corePost(corePlan("platinum"))).status, 400);
+  assert.equal((await corePost(corePlan("team"))).status, 400); // the old local plan ids are gone
+  const now = Math.floor(Date.now() / 1000);
+  assert.deepEqual(await (await corePost(corePlan("business", now))).json(), { status: "pending" });
+  const c = await ssoInto(NX_ORG); // a plan bought before the first sign-in applies on it
+  assert.equal((await c.get("/usage")).json.plan, "business");
+  assert.equal((await c.get("/usage")).json.scans.limit, 3500);
+  assert.match((await c.get("/usage")).json.manageUrl, /\/billing$/);
+  assert.deepEqual(await (await corePost(corePlan("free", now - 10))).json(), { status: "stale" });
+  assert.equal((await c.get("/usage")).json.plan, "business");
+  assert.deepEqual(await (await corePost(corePlan("starter", now + 1))).json(), { status: "applied" });
+  assert.equal((await c.get("/usage")).json.plan, "starter");
+});
+
+test("Core plan pull: applies the list, frees unlisted orgs, keeps plans during an outage", async () => {
+  const org = `org_pull${RUN.replace(/[^A-Za-z0-9]/g, "")}`;
+  const c = await ssoInto(org);
+  let seen: Headers | null = null;
+  const core = (body: unknown, status = 200) => (async (_url: any, init: any) => { seen = new Headers(init.headers); return new Response(JSON.stringify(body), { status }); }) as typeof fetch;
+  const r = await corePlans.syncCorePlans(db, { fetch: core({ entitlements: [{ org_id: org, product: "cspm", plan_id: "scale", current_period_end: null, complimentary: true }, { org_id: "bad", plan_id: "pro" }] }) });
+  assert.ok(r && r.applied >= 1 && r.skipped === 1);
+  assert.equal(seen!.get("x-nexora-signature"), corePlans.signPull(CORE, Number(seen!.get("x-nexora-timestamp"))));
+  assert.equal((await c.get("/usage")).json.plan, "scale");
+  assert.equal(await corePlans.syncCorePlans(db, { fetch: core({}, 503) }), null);
+  assert.equal((await c.get("/usage")).json.plan, "scale");
+  await new Promise((ok) => setTimeout(ok, 1100)); // as_of is in whole seconds
+  const freed = await corePlans.syncCorePlans(db, { fetch: core({ entitlements: [] }) });
+  assert.ok(freed && freed.freed >= 1);
+  assert.equal((await c.get("/usage")).json.plan, "free");
+});
+
+test("the Stripe routes are gone", async () => {
+  const { c } = await signup();
+  for (const p of ["/billing/checkout", "/billing/portal", "/billing/webhook"]) assert.equal((await c.post(p)).status, 404, p);
 });
 
 test("signup sends a verification email; the link verifies once", async () => {

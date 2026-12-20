@@ -89,7 +89,8 @@ r.get("/auth/sso", rateLimit("sso", 30, 60_000), async (req, res) => {
     else u = (await q.query("insert into users (email, name, nexora_user_id, email_verified_at) values ($1,$2,$3, now()) returning id", [em, c.name ?? null, c.sub])).rows[0];
     let o = (await q.query("select id from organizations where nexora_org_id = $1", [c.org])).rows[0];
     let isNew = false;
-    if (!o) { o = (await q.query("insert into organizations (name, nexora_org_id) values ($1,$2) returning id", [c.orgName ?? "Nexora organization", c.org])).rows[0]; isNew = true; }
+    // a plan bought in the NEXORA Console before this organization first signed in applies now
+    if (!o) { o = (await q.query("insert into organizations (name, nexora_org_id, plan) values ($1,$2, coalesce((select plan from core_plans where nexora_org_id = $2), 'free')) returning id", [c.orgName ?? "Nexora organization", c.org])).rows[0]; isNew = true; }
     await q.query("insert into members (org_id, user_id, role) values ($1,$2,$3) on conflict (org_id, user_id) do nothing", [o.id, u.id, isNew ? "owner" : role]);
     const v = (await q.query("select token_version from users where id = $1", [u.id])).rows[0].token_version as number;
     return { userId: u.id as string, orgId: o.id as string, v };

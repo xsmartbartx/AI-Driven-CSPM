@@ -8,11 +8,16 @@ const secret = (k: string) => {
   return randomBytes(32).toString("hex"); // dev: sessions reset on restart
 };
 
+/**
+ * Plans are sold in the NEXORA Console only (NEXORA ADR-0021): NEXORA Core owns the subscription and tells CSPM the
+ * plan (services/core-plans.ts). Ids, prices and scan limits match the `cspm` catalog in NEXORA's packages/billing.
+ */
 export const PLANS = {
   free: { label: "Free", scans: 10, ai: 10, priceCents: 0 },
   starter: { label: "Starter", scans: 75, ai: 100, priceCents: 1900 },
-  team: { label: "Team", scans: 500, ai: 1000, priceCents: 7900 },
-  enterprise: { label: "Enterprise", scans: 100000, ai: 100000, priceCents: 0 },
+  pro: { label: "Pro", scans: 750, ai: 1000, priceCents: 4900 },
+  business: { label: "Business", scans: 3500, ai: 5000, priceCents: 14900 },
+  scale: { label: "Scale", scans: 20000, ai: 25000, priceCents: 39900 },
 } as const;
 export type PlanId = keyof typeof PLANS;
 
@@ -34,11 +39,12 @@ export const config = {
   origins: (process.env["APP_ORIGINS"] ?? (prod ? "" : "http://localhost:5173,http://localhost:5174")).split(",").map((s) => s.trim()).filter(Boolean),
   appUrl: process.env["APP_URL"] ?? "http://localhost:5174",
   trustProxy: process.env["TRUST_PROXY"] === "1",
-  stripeSecret: process.env["STRIPE_SECRET_KEY"] ?? "",
-  stripeWebhookSecret: process.env["STRIPE_WEBHOOK_SECRET"] ?? "",
-  /** Optional: the portal configuration created by deploy/stripe-test-setup.mjs. Unset = Stripe's default configuration. */
-  stripePortalConfig: process.env["STRIPE_PORTAL_CONFIG"] ?? "",
-  stripeStarterPrice: process.env["STRIPE_PRICE_STARTER"] ?? "",
+  /** Shared with NEXORA Core's CSPM_SYNC_SECRET: signs Core's plan pushes and CSPM's hourly pull. Empty = everyone is on Free. */
+  nexoraSyncSecret: process.env["NEXORA_SYNC_SECRET"] ?? "",
+  nexoraApiUrl: process.env["NEXORA_API_URL"] ?? "https://api.onenexora.com",
+  /** Where plans are bought and managed. */
+  nexoraConsoleUrl: process.env["NEXORA_CONSOLE_URL"] ?? "https://console.onenexora.com",
+  corePlanSyncMinutes: Math.max(5, Number(process.env["CORE_PLAN_SYNC_MINUTES"] ?? 60) || 60),
   /** Resend (https://resend.com). Without a key: dev logs emails to the console, production sends nothing. */
   /** Database-level tenant isolation (row level security). On unless RLS_ENFORCE=0. */
   rls: process.env["RLS_ENFORCE"] !== "0",
