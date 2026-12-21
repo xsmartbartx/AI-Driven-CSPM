@@ -36,7 +36,7 @@ const concrete = (p: string) => p.replace(/\{[^}]+\}/g, UUID);
 
 // Routes meant for people in the dashboard (sessions, team, billing, settings, setup). They are deliberately not in the public API.
 const PEOPLE_ONLY = new Set([
-  "POST /auth/signup", "POST /auth/login", "POST /auth/logout", "POST /auth/logout-all", "GET /auth/me", "DELETE /auth/me", "GET /auth/sso", "POST /auth/forgot-password", "POST /auth/reset-password", "POST /auth/verify-email", "POST /auth/resend-verification",
+  "POST /auth/signup", "POST /auth/login", "POST /auth/logout", "POST /auth/logout-all", "GET /auth/me", "DELETE /auth/me", "GET /auth/sso", "GET /auth/options", "POST /auth/forgot-password", "POST /auth/reset-password", "POST /auth/verify-email", "POST /auth/resend-verification",
   "POST /invites/accept", "POST /demo/scan", "GET /team", "POST /team/invite", "PATCH /team/:id", "DELETE /team/:id", "DELETE /team/invites/:id", "GET /audit",
   "GET /api-keys", "POST /api-keys", "DELETE /api-keys/:id", "POST /billing/checkout", "POST /billing/portal", "POST /billing/webhook",
   "POST /cloud-accounts", "POST /cloud-accounts/:id/verify", "GET /cloud-accounts/:id/setup", "PATCH /cloud-accounts/:id", "DELETE /cloud-accounts/:id",
