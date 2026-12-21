@@ -12,6 +12,21 @@ function Brand() {
   );
 }
 
+const NEXORA_ACCOUNT = (((import.meta as any).env?.VITE_NEXORA_ACCOUNT_URL as string | undefined) ?? "https://account.onenexora.com").replace(/\/+$/, "");
+
+/** "Continue with NEXORA": the NEXORA account app signs a one-time link back to /api/auth/sso. Shown only when this server accepts it. */
+function NexoraSignIn() {
+  const [on, setOn] = useState(false);
+  useEffect(() => { api<{ nexora: boolean }>("GET", "/auth/options").then((o) => setOn(o.nexora), () => {}); }, []);
+  if (!on) return null;
+  return (
+    <>
+      <a className="btn lg" href={`${NEXORA_ACCOUNT}/sso/cspm`} style={{ justifyContent: "center" }}>Continue with NEXORA</a>
+      <div className="muted" style={{ textAlign: "center", fontSize: 13 }}>or with your CSPM password</div>
+    </>
+  );
+}
+
 export function AuthPage({ onAuth }: { onAuth: (m: Me) => void }) {
   const [loc, nav] = useLocation();
   const signup = loc === "/signup";
@@ -36,6 +51,7 @@ export function AuthPage({ onAuth }: { onAuth: (m: Me) => void }) {
         <Brand />
         <h1>{signup ? "Create your account" : "Sign in"}</h1>
         {signup && <p className="muted">Free plan: 10 scans a month. No card needed.</p>}
+        {!signup && <NexoraSignIn />}
         <label className="field">Work email
           <input className="input" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} aria-invalid={!!err} />
         </label>

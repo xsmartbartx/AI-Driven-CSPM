@@ -70,10 +70,15 @@ r.get("/auth/me", async (req, res) => {
   res.json(await meOf(req, a.userId, a.orgId));
 });
 
+/** Which sign-ins this server offers, for the sign-in page. */
+r.get("/auth/options", (_req, res) => { res.json({ nexora: !!config.ssoSecret }); });
+
 /** Nexora handoff: onenexora.com signs a short-lived token with SSO_SECRET and sends the user here. */
 r.get("/auth/sso", rateLimit("sso", 30, 60_000), async (req, res) => {
   if (!config.ssoSecret) throw new HttpError(503, "sso_disabled", "Single sign-on is not configured");
-  const c = verifyJwt<{ sub: string; email: string; name?: string; org: string; orgName?: string; role?: string; jti?: string; exp: number }>(String(req.query["token"] ?? ""), config.ssoSecret);
+  const c = verifyJwt<{ sub: string; email: string; name?: string; org: string; orgName?: string; role?: string; jti?: string; exp: number; aud?: unknown }>(String(req.query["token"] ?? ""), config.ssoSecret);
+  // NEXORA's account app names the app a token is for; one minted for another app is refused here
+  if (c && c.aud !== undefined && c.aud !== "cspm") throw unauthorized("This sign-in link is for a different app");
   if (!c || typeof c.sub !== "string" || typeof c.org !== "string" || !z.string().email().safeParse(c.email).success) throw unauthorized("Invalid or expired sign-in link");
   if (c.exp - Date.now() / 1000 > 600) throw unauthorized("Sign-in link is valid for too long");
   if (typeof c.jti !== "string" || c.jti.length < 8) throw unauthorized("Invalid sign-in link");

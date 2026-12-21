@@ -377,7 +377,12 @@ test("SSO handoff from Nexora", async () => {
   const c3 = new Client();
   await c3.get(`/auth/sso?token=${sso({ sub: "nx-user-3", email: "three@example.com", role: "owner" })}`);
   assert.equal((await c3.get("/auth/me")).json.role, "viewer");
-  for (const bad of [sso({}, "other-secret"), sso({}, SSO, -10), sso({}, SSO, 86400), signJwt(base_, SSO, 120), "garbage"]) {
+  // a token NEXORA minted for this app (aud "cspm") works; one for another app, or with a non-string aud, does not
+  const c4 = new Client();
+  assert.equal((await c4.get(`/auth/sso?token=${sso({ sub: "nx-user-4", email: "four@example.com", aud: "cspm" })}`)).status, 302);
+  assert.equal((await c4.get("/auth/me")).json.user.email, "four@example.com");
+  assert.equal((await new Client().get("/auth/options")).json.nexora, true);
+  for (const bad of [sso({}, "other-secret"), sso({}, SSO, -10), sso({}, SSO, 86400), signJwt(base_, SSO, 120), "garbage", sso({ aud: "aurex" }), sso({ aud: ["cspm"] })]) {
     assert.equal((await new Client().get(`/auth/sso?token=${bad}`)).status, 401);
   }
   const [h, , s] = tok.split(".");
