@@ -14,11 +14,16 @@ function Brand() {
 
 export const NEXORA_ACCOUNT = (((import.meta as any).env?.VITE_NEXORA_ACCOUNT_URL as string | undefined) ?? "https://account.onenexora.com").replace(/\/+$/, "");
 
-/** "Continue with NEXORA": the NEXORA account app signs a one-time link back to /api/auth/sso. Shown only when this server accepts it. */
-function NexoraSignIn({ signup }: { signup: boolean }) {
+/** Whether this server accepts sign-ins from NEXORA (SSO_SECRET is set). */
+export function useNexoraSignIn() {
   const [on, setOn] = useState(false);
   useEffect(() => { api<{ nexora: boolean }>("GET", "/auth/options").then((o) => setOn(o.nexora), () => {}); }, []);
-  if (!on) return null;
+  return on;
+}
+
+/** "Continue with NEXORA": the NEXORA account app signs a one-time link back to /api/auth/sso. Shown only when this server accepts it. */
+function NexoraSignIn({ signup }: { signup: boolean }) {
+  if (!useNexoraSignIn()) return null;
   return (
     <>
       <a className="btn lg" href={`${NEXORA_ACCOUNT}/sso/cspm`} style={{ justifyContent: "center" }}>Continue with NEXORA</a>

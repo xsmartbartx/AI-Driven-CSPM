@@ -45,6 +45,7 @@ services:
       # Plans come from NEXORA Core (push to /api/internal/org-plan + hourly pull). Same value as Core's CSPM_SYNC_SECRET.
       NEXORA_SYNC_SECRET: ${NEXORA_SYNC_SECRET:-}
       NEXORA_API_URL: ${NEXORA_API_URL:-https://api.onenexora.com}
+      NEXORA_CONSOLE_URL: ${NEXORA_CONSOLE_URL:-https://console.onenexora.com}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       CSPM_AWS_ACCOUNT_ID: ${CSPM_AWS_ACCOUNT_ID:-}
       SCHEDULER: ${SCHEDULER:-1}

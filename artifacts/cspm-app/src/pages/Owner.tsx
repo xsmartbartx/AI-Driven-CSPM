@@ -64,7 +64,7 @@ export function OwnerOrg({ id }: { id: string }) {
       <div style={{ marginBottom: 12 }}>{back}</div>
       <div className="page-h"><div><h1>{org.name}</h1><p>Read-only · {org.nexoraOrgId ?? "signed up directly"} · created {fmtDate(org.createdAt)}</p></div></div>
       <div className="grid g4">
-        <Kpi label="Plan" value={org.plan} sub={org.hasBilling ? "from NEXORA" : "no plan in NEXORA"} />
+        <Kpi label="Plan" value={org.plan} sub={org.hasBilling ? "from NEXORA" : "no paid plan in NEXORA"} />
         <Kpi label="Members" value={data.members.length} />
         <Kpi label="Cloud accounts" value={data.cloudAccounts.length} />
         <Kpi label="Open findings" value={Object.values<number>(data.openFindings).reduce((a, b) => a + b, 0)} />

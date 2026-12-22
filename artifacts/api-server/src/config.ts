@@ -48,7 +48,7 @@ export const config = {
   nexoraApiUrl: process.env["NEXORA_API_URL"] ?? "https://api.onenexora.com",
   /** Where plans are bought and managed. */
   nexoraConsoleUrl: process.env["NEXORA_CONSOLE_URL"] ?? "https://console.onenexora.com",
-  corePlanSyncMinutes: Math.max(5, Number(process.env["CORE_PLAN_SYNC_MINUTES"] ?? 60) || 60),
+  corePlanSyncMinutes: Math.min(1440, Math.max(5, Number(process.env["CORE_PLAN_SYNC_MINUTES"] ?? 60) || 60)), // at least once a day
   /** Resend (https://resend.com). Without a key: dev logs emails to the console, production sends nothing. */
   /** Database-level tenant isolation (row level security). On unless RLS_ENFORCE=0. */
   rls: process.env["RLS_ENFORCE"] !== "0",
