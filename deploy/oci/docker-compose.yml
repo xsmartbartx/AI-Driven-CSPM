@@ -39,6 +39,7 @@ services:
       APP_ORIGINS: https://${SITE_HOST},https://${APP_HOST}
       APP_URL: https://${APP_HOST}
       SSO_SECRET: ${SSO_SECRET:-}
+      NEXORA_OWNER_USER_IDS: ${NEXORA_OWNER_USER_IDS:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       MAIL_FROM: ${MAIL_FROM:-}
       # Plans come from NEXORA Core (push to /api/internal/org-plan + hourly pull). Same value as Core's CSPM_SYNC_SECRET.

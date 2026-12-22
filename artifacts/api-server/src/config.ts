@@ -35,6 +35,9 @@ export const config = {
   dataDir: process.env["DATA_DIR"] ?? ".data/pglite",
   jwtSecret: secret("JWT_SECRET"),
   ssoSecret: process.env["SSO_SECRET"] ?? "", // empty disables SSO
+  /** The platform owner's NEXORA account user id(s), comma-separated (the same value as the NEXORA console). Only a user
+   * signed in through NEXORA with one of these ids reaches the cross-organization owner view; empty = nobody. */
+  ownerUserIds: (process.env["NEXORA_OWNER_USER_IDS"] ?? "").split(",").map((s) => s.trim()).filter(Boolean),
   /** exact browser origins allowed to call the API with credentials */
   origins: (process.env["APP_ORIGINS"] ?? (prod ? "" : "http://localhost:5173,http://localhost:5174")).split(",").map((s) => s.trim()).filter(Boolean),
   appUrl: process.env["APP_URL"] ?? "http://localhost:5174",
