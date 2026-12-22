@@ -12,17 +12,22 @@ function Brand() {
   );
 }
 
-const NEXORA_ACCOUNT = (((import.meta as any).env?.VITE_NEXORA_ACCOUNT_URL as string | undefined) ?? "https://account.onenexora.com").replace(/\/+$/, "");
+export const NEXORA_ACCOUNT = (((import.meta as any).env?.VITE_NEXORA_ACCOUNT_URL as string | undefined) ?? "https://account.onenexora.com").replace(/\/+$/, "");
 
-/** "Continue with NEXORA": the NEXORA account app signs a one-time link back to /api/auth/sso. Shown only when this server accepts it. */
-function NexoraSignIn() {
+/** Whether this server accepts sign-ins from NEXORA (SSO_SECRET is set). */
+export function useNexoraSignIn() {
   const [on, setOn] = useState(false);
   useEffect(() => { api<{ nexora: boolean }>("GET", "/auth/options").then((o) => setOn(o.nexora), () => {}); }, []);
-  if (!on) return null;
+  return on;
+}
+
+/** "Continue with NEXORA": the NEXORA account app signs a one-time link back to /api/auth/sso. Shown only when this server accepts it. */
+function NexoraSignIn({ signup }: { signup: boolean }) {
+  if (!useNexoraSignIn()) return null;
   return (
     <>
       <a className="btn lg" href={`${NEXORA_ACCOUNT}/sso/cspm`} style={{ justifyContent: "center" }}>Continue with NEXORA</a>
-      <div className="muted" style={{ textAlign: "center", fontSize: 13 }}>or with your CSPM password</div>
+      <div className="muted" style={{ textAlign: "center", fontSize: 13 }}>{signup ? "or with a CSPM password, for the Free plan only: paid plans need a NEXORA account" : "or with your CSPM password"}</div>
     </>
   );
 }
@@ -51,7 +56,7 @@ export function AuthPage({ onAuth }: { onAuth: (m: Me) => void }) {
         <Brand />
         <h1>{signup ? "Create your account" : "Sign in"}</h1>
         {signup && <p className="muted">Free plan: 10 scans a month. No card needed.</p>}
-        {!signup && <NexoraSignIn />}
+        <NexoraSignIn signup={signup} />
         <label className="field">Work email
           <input className="input" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} aria-invalid={!!err} />
         </label>

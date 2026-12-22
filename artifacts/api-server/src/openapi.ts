@@ -2,7 +2,7 @@ import { RULES } from "@workspace/cspm-engine";
 
 /**
  * The public API: everything a Bearer API key can do (read-only keys are viewers, scan keys are analysts).
- * Routes for people (sign-in, team, billing, settings) are deliberately not listed. test/api-openapi.test.ts checks that
+ * Routes for people (sign-in, team, settings) and NEXORA Core's plan push are deliberately not listed. test/api-openapi.test.ts checks that
  * every operation here exists with the stated minimum role, and that no other route sneaks in unlisted.
  */
 type Json = Record<string, unknown>;

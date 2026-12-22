@@ -1,4 +1,7 @@
 import { a11y, expect, newUserContext, PASSWORD, runSampleScan, signUp, SITE, test, uniqueEmail } from "./fixtures";
+import { createCspmSignInUrl } from "../../lib/nexora-sso/src/index.ts";
+
+const SSO_SECRET = "e2e-sso-secret-with-at-least-32-characters"; // as in playwright.config.ts
 
 test.describe("F01 visitor tries a scan on the marketing site", () => {
   test("F01-H1 sample demo scan shows ranked findings and a signup prompt", async ({ page }) => {
@@ -45,6 +48,12 @@ test.describe("F01 visitor tries a scan on the marketing site", () => {
 });
 
 test.describe("F02 account, session, sign in and out", () => {
+  test("F02-H0 sign-up offers NEXORA first and says what a CSPM password is limited to", async ({ page }) => {
+    await page.goto("/signup");
+    await expect(page.getByRole("link", { name: "Continue with NEXORA" })).toHaveAttribute("href", "https://account.onenexora.com/sso/cspm");
+    await expect(page.getByText("paid plans need a NEXORA account")).toBeVisible();
+    await a11y(page, "sign-up");
+  });
   test("F02-H1 signup lands on the empty overview, sign out, sign back in", async ({ page }) => {
     const email = await signUp(page);
     await expect(page.getByText("Run your first scan")).toBeVisible();
@@ -676,9 +685,19 @@ test.describe("F08 quota and upgrade", () => {
     await expect(page.getByText("You have used all scans on your plan this month.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Run scan" })).toBeDisabled();
     await page.goto("/usage");
-    await expect(page.getByRole("button", { name: "Upgrade" })).toBeVisible();
-    await page.getByRole("button", { name: "Upgrade" }).click();
-    await expect(page.getByText("Billing is not set up yet")).toBeVisible(); // no Stripe keys in e2e
+    // a plan bought in the NEXORA Console does not reach an organization created with a CSPM password
+    await expect(page.getByRole("link", { name: "open CSPM with your NEXORA account" })).toHaveAttribute("href", "https://account.onenexora.com/sso/cspm");
+    await expect(page.getByRole("link", { name: "Upgrade in NEXORA" })).toHaveCount(0);
+    await a11y(page, "usage without a NEXORA organization");
+  });
+  test("F08-N2 an organization from NEXORA upgrades in the NEXORA Console", async ({ page }) => {
+    const id = Date.now();
+    const link = createCspmSignInUrl({ secret: SSO_SECRET, apiUrl: "http://localhost:5274", user: { id: `user_e2e${id}`, email: uniqueEmail("nx"), name: "Pat", orgId: `org_e2e${id}`, orgName: "Acme" } });
+    await page.goto(link);
+    await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+    await page.goto("/usage");
+    await expect(page.getByRole("link", { name: "Upgrade in NEXORA" })).toHaveAttribute("href", "https://console.onenexora.com/billing");
+    await expect(page.getByRole("link", { name: "open CSPM with your NEXORA account" })).toHaveCount(0);
   });
 });
 
