@@ -8,7 +8,7 @@
 > pnpm --filter @workspace/api-server test         # 27 API tests
 > (cd e2e && npx playwright test)                  # 33 browser tests, needs Chrome
 > ```
-> Status: working Phase-1 product (paste-config scan, dashboard, roles, quotas). Not yet: live AWS connection, email, live billing. See `replica/deploy.md`.
+> Status: working Phase-1 product (paste-config scan, dashboard, roles, quotas). Plans are bought in the NEXORA Console and synced from NEXORA Core. Not yet: live AWS connection, email. See `replica/deploy.md`.
 
 CSPM Platform
 

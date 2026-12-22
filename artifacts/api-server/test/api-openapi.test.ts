@@ -34,11 +34,11 @@ const ops: { method: string; path: string; role: string | undefined; op: any }[]
 const UUID = "00000000-0000-0000-0000-000000000000";
 const concrete = (p: string) => p.replace(/\{[^}]+\}/g, UUID);
 
-// Routes meant for people in the dashboard (sessions, team, billing, settings, setup). They are deliberately not in the public API.
+// Routes meant for people in the dashboard (sessions, team, settings, setup), and NEXORA Core's signed plan push. They are deliberately not in the public API.
 const PEOPLE_ONLY = new Set([
   "POST /auth/signup", "POST /auth/login", "POST /auth/logout", "POST /auth/logout-all", "GET /auth/me", "DELETE /auth/me", "GET /auth/sso", "GET /auth/options", "POST /auth/forgot-password", "POST /auth/reset-password", "POST /auth/verify-email", "POST /auth/resend-verification",
   "POST /invites/accept", "POST /demo/scan", "GET /team", "POST /team/invite", "PATCH /team/:id", "DELETE /team/:id", "DELETE /team/invites/:id", "GET /audit",
-  "GET /api-keys", "POST /api-keys", "DELETE /api-keys/:id", "POST /billing/checkout", "POST /billing/portal", "POST /billing/webhook",
+  "GET /api-keys", "POST /api-keys", "DELETE /api-keys/:id", "POST /internal/org-plan",
   "POST /cloud-accounts", "POST /cloud-accounts/:id/verify", "GET /cloud-accounts/:id/setup", "PATCH /cloud-accounts/:id", "DELETE /cloud-accounts/:id",
   "GET /notifications", "PUT /notifications", "POST /notifications/test", "POST /suppressions", "DELETE /suppressions/:id", "POST /findings/:id/explain", "GET /openapi.json",
   "GET /owner/overview", "GET /owner/orgs", "GET /owner/orgs/:id", // platform owner only, signed in through NEXORA

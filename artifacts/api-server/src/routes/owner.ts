@@ -67,7 +67,7 @@ r.get("/owner/orgs", async (req, res) => {
 r.get("/owner/orgs/:id", async (req, res) => {
   const o = await requireOwner(req);
   const id = uuidParam(req.params["id"]);
-  const org = (await req.sysDb.query(`select id, name, nexora_org_id as "nexoraOrgId", plan, (stripe_customer_id is not null) as "hasBilling", created_at as "createdAt" from organizations where id = $1`, [id])).rows[0];
+  const org = (await req.sysDb.query(`select id, name, nexora_org_id as "nexoraOrgId", plan, exists (select 1 from core_plans c where c.nexora_org_id = organizations.nexora_org_id and c.plan <> 'free') as "hasBilling", created_at as "createdAt" from organizations where id = $1`, [id])).rows[0];
   if (!org) throw notFound("Organization not found");
   const [members, accounts, scans, findings] = await Promise.all([
     req.sysDb.query(`select u.email, u.name, m.role, (u.nexora_user_id is not null) as "viaNexora", m.created_at as "createdAt" from members m join users u on u.id = m.user_id where m.org_id = $1 order by m.created_at`, [id]),
