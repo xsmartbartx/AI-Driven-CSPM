@@ -31,6 +31,7 @@ export const ICONS = {
   file: "M6 3h9l4 4v14H6zM14 3v5h5",
   plug: "M9 2v6M15 2v6M6 8h12v4a6 6 0 01-12 0zM12 18v4",
   menu: "M4 6h16M4 12h16M4 18h16",
+  close: "M6 6l12 12M18 6L6 18",
 };
 
 export function Skeleton({ lines = 3, h = 16 }: { lines?: number; h?: number }) {

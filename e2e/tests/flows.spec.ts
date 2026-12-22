@@ -359,15 +359,18 @@ test.describe("F09 team and roles, F10 settings", () => {
     await expect(p3.getByRole("alert")).toContainText("invalid or has expired");
     await ctx.close(); await c3.close();
   });
-  test("F10-H1 settings: theme switch persists, API key shown once", async ({ page }) => {
+  test("F10-H1 settings: the NEXORA bar's theme switch persists, API key shown once", async ({ page }) => {
     await signUp(page);
     await page.goto("/settings");
     await a11y(page, "settings");
-    await page.getByRole("button", { name: "Dark" }).click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    const theme = (name: RegExp) => page.locator("nexora-bar").getByRole("radio", { name });
+    await theme(/dark/i).click();
+    await expect(page.locator("html")).toHaveAttribute("data-nx-theme", "dark");
     await page.reload();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await page.getByRole("button", { name: "Light" }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-nx-theme", "dark");
+    await page.waitForTimeout(400);
+    await a11y(page, "settings dark");
+    await theme(/light/i).click();
     await page.waitForTimeout(400); // let the 120ms colour transition finish before measuring contrast
     await a11y(page, "settings light");
     await page.getByLabel("Key name").fill("CI");
@@ -737,8 +740,16 @@ test.describe("responsive @mobile", () => {
     await signUp(page);
     await runSampleScan(page);
     await page.goto("/");
-    await page.getByRole("button", { name: "Open navigation" }).click();
-    await page.getByRole("link", { name: "Findings", exact: true }).click();
+    const open = page.getByRole("button", { name: "Open navigation" });
+    const menu = page.getByRole("dialog", { name: "Menu" });
+    await open.click();
+    await a11y(page, "navigation menu");
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+    await expect(open).toBeFocused();
+    await open.click();
+    await menu.getByRole("link", { name: "Findings", exact: true }).click();
+    await expect(menu).toBeHidden();
     await expect(page.getByRole("heading", { name: "Findings" })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
     await a11y(page, "findings mobile");

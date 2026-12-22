@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "wouter";
 import { api, ApiError, useApi } from "../api";
-import { getTheme, setTheme, useMe, type Role } from "../App";
+import { useMe, type Role } from "../App";
 import { NEXORA_ACCOUNT, useNexoraSignIn } from "./Auth";
 import { Dialog, Empty, ErrorBox, fmtDate, fmtTime, Skeleton } from "../ui";
 
@@ -121,7 +121,6 @@ export function Audit() {
 
 export function Settings() {
   const { me, can, toast, setMe } = useMe();
-  const [theme, setT] = useState(getTheme());
   const [del, setDel] = useState(false);
   const [delPw, setDelPw] = useState("");
   const [delErr, setDelErr] = useState("");
@@ -147,8 +146,6 @@ export function Settings() {
       <div className="page-h"><div><h1>Settings</h1></div></div>
       <section className="card" aria-labelledby="org"><h2 className="h2" id="org">Organization</h2>
         <dl className="kv"><dt>Name</dt><dd>{me.org.name}</dd><dt>Plan</dt><dd>{me.org.plan} · <Link href="/usage">manage</Link></dd><dt>Your role</dt><dd>{me.role}</dd></dl></section>
-      <section className="card" aria-labelledby="th"><h2 className="h2" id="th">Appearance</h2>
-        <div className="seg" role="group" aria-label="Theme">{["system", "light", "dark"].map((t) => <button key={t} aria-pressed={theme === t} onClick={() => { setTheme(t); setT(t); }}>{t[0]!.toUpperCase() + t.slice(1)}</button>)}</div></section>
       <section className="card" aria-labelledby="acct"><h2 className="h2" id="acct">Your account</h2>
         <div className="row">
           <button className="btn" onClick={async () => { await api("POST", "/auth/logout-all").catch(() => {}); setMe(null); }}>Sign out on all devices</button>

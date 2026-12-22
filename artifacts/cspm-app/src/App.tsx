@@ -1,6 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, Route, Router, Switch, useLocation } from "wouter";
 import { api, ApiError } from "./api";
+import { GlobalBar } from "./nexora-chrome";
 import { Icon, ICONS } from "./ui";
 import { Overview } from "./pages/Overview";
 import { Findings, FindingDetail } from "./pages/Findings";
@@ -20,14 +21,6 @@ interface Ctx { me: Me; setMe: (m: Me | null) => void; can: (min: Role) => boole
 const RANK: Record<Role, number> = { viewer: 1, analyst: 2, admin: 3, owner: 4 };
 const C = createContext<Ctx>(null as never);
 export const useMe = () => useContext(C);
-
-function applyTheme(t: string) {
-  const r = document.documentElement;
-  if (t === "light" || t === "dark") r.setAttribute("data-theme", t); else r.removeAttribute("data-theme");
-}
-export function getTheme(): string { try { return localStorage.getItem("theme") ?? "system"; } catch { return "system"; } }
-export function setTheme(t: string) { try { localStorage.setItem("theme", t); } catch { /* storage blocked */ } applyTheme(t); }
-applyTheme(getTheme());
 
 const NAV: { h?: string; to: string; label: string; icon: keyof typeof ICONS; min?: Role; soon?: boolean }[] = [
   { to: "/", label: "Overview", icon: "home" },
@@ -50,40 +43,67 @@ const NAV: { h?: string; to: string; label: string; icon: keyof typeof ICONS; mi
 // Only for the platform owner (/auth/me says so); the owner endpoints check the pin themselves.
 const OWNER_NAV: (typeof NAV)[number] = { h: "Platform", to: "/owner", label: "All organizations", icon: "users" };
 
-function Shell({ children }: { children: ReactNode }) {
-  const { me, can, setMe } = useMe();
+function Nav({ onNavigate }: { onNavigate?: () => void }) {
+  const { me, can } = useMe();
   const [loc] = useLocation();
-  const [open, setOpen] = useState(false);
-  useEffect(() => setOpen(false), [loc]);
   const active = (to: string) => (to === "/" ? loc === "/" : to === "/scans" ? loc === "/scans" || /^\/scans\/(?!new)/.test(loc) : loc === to || loc.startsWith(to + "/"));
   return (
-    <div className="app">
-      <aside className={`side ${open ? "open" : ""}`} aria-label="Main navigation">
-        <Link href="/" className="brand">
-          <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--accent)" /><path d="M16 6l8 3v7c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V9z" fill="none" stroke="var(--on-accent)" strokeWidth="2" /></svg>
-          NEXORA CSPM
-        </Link>
-        <nav className="nav">
-          {[...NAV.filter((n) => !n.min || can(n.min)), ...(me.platformOwner ? [OWNER_NAV] : [])].map((n) => (
-            <div key={n.to}>
-              {n.h && <div className="nav-h">{n.h}</div>}
-              <Link href={n.to} aria-current={active(n.to) ? "page" : undefined}>
-                <Icon d={ICONS[n.icon]} />{n.label}{n.soon && <span className="soon">Soon</span>}
-              </Link>
-            </div>
-          ))}
-        </nav>
-      </aside>
-      <div className="main">
-        <header className="top">
-          <button className="btn ghost menu-btn" aria-label="Open navigation" aria-expanded={open} onClick={() => setOpen(!open)}><Icon d={ICONS.menu} /></button>
-          <div className="grow"><strong>{me.org.name}</strong> <span className="chip" style={{ marginLeft: 8 }}>{me.org.plan}</span></div>
-          <span className="muted" style={{ fontSize: 13 }}>{me.user.email} · {me.role}</span>
-          <button className="btn sm" onClick={async () => { await api("POST", "/auth/logout").catch(() => {}); setMe(null); }}>Sign out</button>
-        </header>
-        <main className="content" id="main">{!me.user.emailVerified && <VerifyBanner email={me.user.email} />}{children}</main>
+    <nav className="nav" aria-label="Main navigation">
+      {[...NAV.filter((n) => !n.min || can(n.min)), ...(me.platformOwner ? [OWNER_NAV] : [])].map((n) => (
+        <div key={n.to}>
+          {n.h && <div className="nav-h">{n.h}</div>}
+          <Link href={n.to} onClick={onNavigate} aria-current={active(n.to) ? "page" : undefined}>
+            <Icon d={ICONS[n.icon]} />{n.label}{n.soon && <span className="soon">Soon</span>}
+          </Link>
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+/** The nav on narrow screens. A native modal dialog: the browser keeps focus inside, closes it on Escape and returns focus. */
+function NavMenu() {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const close = () => dialog.current?.close();
+  // Widening the window shows the sidebar; a menu left open would sit on top of it.
+  useEffect(() => {
+    const wide = window.matchMedia("(min-width: 1024px)");
+    const onChange = () => { if (wide.matches) dialog.current?.close(); };
+    wide.addEventListener("change", onChange);
+    return () => wide.removeEventListener("change", onChange);
+  }, []);
+  return (
+    <>
+      <button className="icon-btn menu-btn" aria-label="Open navigation" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}><Icon d={ICONS.menu} size={16} /></button>
+      <dialog className="drawer" ref={dialog} aria-label="Menu">
+        {/* Everything beside the panel closes the menu. Keyboards have Escape and the button below. */}
+        <button className="drawer-back" tabIndex={-1} aria-hidden="true" onClick={close} />
+        <div className="drawer-panel">
+          <button className="icon-btn" aria-label="Close navigation" onClick={close}><Icon d={ICONS.close} size={16} /></button>
+          <Nav onNavigate={close} />
+        </div>
+      </dialog>
+    </>
+  );
+}
+
+function Shell({ children }: { children: ReactNode }) {
+  const { me, setMe } = useMe();
+  return (
+    <>
+      <section className="top" aria-label="CSPM">
+        <NavMenu />
+        <Link href="/" className="brand">CSPM</Link>
+        <span className="org">{me.org.name}</span>
+        <span className="chip">{me.org.plan}</span>
+        <span className="who">{me.user.email} · {me.role}</span>
+        <button className="btn sm" onClick={async () => { await api("POST", "/auth/logout").catch(() => {}); setMe(null); }}>Sign out</button>
+      </section>
+      <div className="app">
+        <aside className="side" aria-label="Sidebar"><Nav /></aside>
+        <main className="main" id="main"><div className="content">{!me.user.emailVerified && <VerifyBanner email={me.user.email} />}{children}</div></main>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -105,7 +125,12 @@ function VerifyBanner({ email }: { email: string }) {
   );
 }
 
+/** The NEXORA bar stays above every page, signed in or not. */
 export function App() {
+  return <><GlobalBar /><Pages /></>;
+}
+
+function Pages() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [toastMsg, setToast] = useState("");
   const [loadErr, setLoadErr] = useState<ApiError | null>(null);
