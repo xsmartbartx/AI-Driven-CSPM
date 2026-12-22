@@ -509,11 +509,34 @@ test("Core plan push: signature, validation, as_of ordering", async () => {
   const c = await ssoInto(NX_ORG); // a plan bought before the first sign-in applies on it
   assert.equal((await c.get("/usage")).json.plan, "business");
   assert.equal((await c.get("/usage")).json.scans.limit, 3500);
-  assert.match((await c.get("/usage")).json.manageUrl, /\/billing$/);
+  assert.equal((await c.get("/usage")).json.manageUrl, "https://console.onenexora.com/billing");
+  assert.equal((await c.get("/usage")).json.nexoraLinked, true);
   assert.deepEqual(await (await corePost(corePlan("free", now - 10))).json(), { status: "stale" });
   assert.equal((await c.get("/usage")).json.plan, "business");
   assert.deepEqual(await (await corePost(corePlan("starter", now + 1))).json(), { status: "applied" });
   assert.equal((await c.get("/usage")).json.plan, "starter");
+  // a push without as_of applies, but does not forget the time already known: an older push is still ignored
+  assert.deepEqual(await (await corePost({ ...corePlan("pro"), as_of: null })).json(), { status: "applied" });
+  assert.deepEqual(await (await corePost(corePlan("free", now))).json(), { status: "stale" });
+  assert.equal((await c.get("/usage")).json.plan, "pro");
+});
+
+test("an organization created with a CSPM password is not linked to NEXORA", async () => {
+  const { c } = await signup();
+  assert.equal((await c.get("/usage")).json.nexoraLinked, false);
+});
+
+test("a plan stored during an organization's first sign-in is not lost", { skip: !process.env["TEST_DATABASE_URL"] && "needs two connections" }, async () => {
+  const org = `org_race${RUN.replace(/[^A-Za-z0-9]/g, "")}`;
+  let signIn: Promise<Client>;
+  await db.tx(async (q) => {
+    await corePlans.applyCorePlan(q, org, "business", { asOf: 1 }); // stored, not committed yet
+    signIn = ssoInto(org);
+    const wait = "select count(*)::int as n from pg_locks where locktype = 'advisory' and not granted";
+    for (let i = 0; i < 100 && (await db.query(wait)).rows[0]!.n === 0; i++) await new Promise((ok) => setTimeout(ok, 20));
+    assert.equal((await db.query(wait)).rows[0]!.n, 1); // the sign-in waits for it
+  });
+  assert.equal((await (await signIn!).get("/usage")).json.plan, "business");
 });
 
 test("Core plan pull: applies the list, frees unlisted orgs, keeps plans during an outage", async () => {
@@ -531,6 +554,24 @@ test("Core plan pull: applies the list, frees unlisted orgs, keeps plans during 
   const freed = await corePlans.syncCorePlans(db, { fetch: core({ entitlements: [] }) });
   assert.ok(freed && freed.freed >= 1);
   assert.equal((await c.get("/usage")).json.plan, "free");
+});
+
+test("Core plan pull: a listed entry CSPM cannot read keeps its plan; a paid organization Core never knew goes to Free", async () => {
+  const tag = RUN.replace(/[^A-Za-z0-9]/g, "");
+  const [odd, old] = [`org_odd${tag}`, `org_old${tag}`];
+  const [o, l] = [await ssoInto(odd), await ssoInto(old)];
+  const { c: password, email } = await signup();
+  const core = (entitlements: unknown[]) => (async () => new Response(JSON.stringify({ entitlements }))) as unknown as typeof fetch;
+  await corePlans.syncCorePlans(db, { fetch: core([{ org_id: odd, plan_id: "pro" }]) });
+  // paid before Core owned billing: a plan, but no core_plans row
+  await db.query("update organizations set plan = 'scale' where nexora_org_id = $1", [old]);
+  await db.query("update organizations set plan = 'scale' where id = (select m.org_id from members m join users u on u.id = m.user_id where u.email = $1)", [email]);
+  await new Promise((ok) => setTimeout(ok, 1100)); // as_of is in whole seconds
+  const r = await corePlans.syncCorePlans(db, { fetch: core([{ org_id: odd, plan_id: "a-plan-from-the-future" }]) });
+  assert.equal(r?.skipped, 1);
+  assert.equal((await o.get("/usage")).json.plan, "pro");
+  assert.equal((await l.get("/usage")).json.plan, "free");
+  assert.equal((await password.get("/usage")).json.plan, "scale"); // no NEXORA id, so Core does not manage it
 });
 
 test("the Stripe routes are gone", async () => {

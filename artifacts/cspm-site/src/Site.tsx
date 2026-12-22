@@ -133,6 +133,7 @@ function Pricing() {
       <h2 className="h2" style={{ marginTop: 48 }}>Questions</h2>
       <div className="grid" style={{ display: "grid", gap: 16, maxWidth: 720 }}>
         <div><strong>What counts as a scan?</strong><p className="muted">Each time you submit a configuration to be checked in your dashboard or through the API. The demo on the home page is free and not counted.</p></div>
+        <div><strong>Which account do I need for a paid plan?</strong><p className="muted">A NEXORA account. Choose “Continue with NEXORA” when you sign up, also for the Free plan, and a plan you buy later applies to the same organization. An organization created with a CSPM password stays on the Free plan.</p></div>
         <div><strong>What happens at the limit?</strong><p className="muted">New scans pause until the 1st of next month or until you upgrade. Existing findings stay available.</p></div>
         <div><strong>Is my data used for training?</strong><p className="muted">No. Your configuration is stored in your organization only, and visible only to its members.</p></div>
       </div>

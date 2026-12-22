@@ -107,11 +107,15 @@ r.delete("/api-keys/:id", requireRole("admin"), async (req, res) => {
   res.json({ ok: true });
 });
 
-r.get("/usage", requireRole("viewer"), async (req, res) => res.json({
-  ...(await usageOf(req.db, req.auth!.orgId)),
-  plans: Object.entries(PLANS).map(([id, p]) => ({ id, ...p })),
-  manageUrl: `${config.nexoraConsoleUrl.replace(/\/$/, "")}/billing`, // plans are bought in the NEXORA Console
-}));
+r.get("/usage", requireRole("viewer"), async (req, res) => {
+  const org = await req.db.query("select nexora_org_id is not null as linked from organizations where id = $1", [req.auth!.orgId]);
+  res.json({
+    ...(await usageOf(req.db, req.auth!.orgId)),
+    plans: Object.entries(PLANS).map(([id, p]) => ({ id, ...p })),
+    manageUrl: `${config.nexoraConsoleUrl.replace(/\/$/, "")}/billing`, // plans are bought in the NEXORA Console
+    nexoraLinked: org.rows[0]?.linked ?? false, // false: created with a CSPM password, so a plan bought there does not reach it
+  });
+});
 
 export const _roles: Role[] = (Object.keys(ROLE_RANK) as Role[]);
 export default r;

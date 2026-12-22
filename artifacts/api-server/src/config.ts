@@ -42,7 +42,8 @@ export const config = {
   origins: (process.env["APP_ORIGINS"] ?? (prod ? "" : "http://localhost:5173,http://localhost:5174")).split(",").map((s) => s.trim()).filter(Boolean),
   appUrl: process.env["APP_URL"] ?? "http://localhost:5174",
   trustProxy: process.env["TRUST_PROXY"] === "1",
-  /** Shared with NEXORA Core's CSPM_SYNC_SECRET: signs Core's plan pushes and CSPM's hourly pull. Empty = everyone is on Free. */
+  /** Shared with NEXORA Core's CSPM_SYNC_SECRET: signs Core's plan pushes and CSPM's hourly pull. Empty = plans are not synced:
+   * every organization keeps the plan it has, and a new one starts on Free. */
   nexoraSyncSecret: process.env["NEXORA_SYNC_SECRET"] ?? "",
   nexoraApiUrl: process.env["NEXORA_API_URL"] ?? "https://api.onenexora.com",
   /** Where plans are bought and managed. */

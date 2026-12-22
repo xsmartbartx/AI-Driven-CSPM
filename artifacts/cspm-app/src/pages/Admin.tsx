@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link } from "wouter";
 import { api, ApiError, useApi } from "../api";
 import { getTheme, setTheme, useMe, type Role } from "../App";
+import { NEXORA_ACCOUNT } from "./Auth";
 import { Dialog, Empty, ErrorBox, fmtDate, fmtTime, Skeleton } from "../ui";
 
 export function Usage() {
@@ -16,7 +17,12 @@ export function Usage() {
   );
   return (
     <>
-      <div className="page-h"><div><h1>Usage &amp; plan</h1><p>You are on the {data.planLabel} plan. Usage resets {fmtDate(data.resetsAt)}. Plans for every NEXORA product are bought in the NEXORA Console.</p></div><a className="btn" href={data.manageUrl} target="_blank" rel="noopener noreferrer">{data.plan === "free" ? "Upgrade in NEXORA" : "Manage plan in NEXORA"}</a></div>
+      <div className="page-h"><div><h1>Usage &amp; plan</h1><p>You are on the {data.planLabel} plan. Usage resets {fmtDate(data.resetsAt)}. Plans for every NEXORA product are bought in the NEXORA Console.</p></div>{data.nexoraLinked && <a className="btn" href={data.manageUrl} target="_blank" rel="noopener noreferrer">{data.plan === "free" ? "Upgrade in NEXORA" : "Manage plan in NEXORA"}</a>}</div>
+      {!data.nexoraLinked && (
+        <div className="banner" role="note">
+          This organization was created with a CSPM password, so a plan bought in the NEXORA Console does not reach it. For a paid plan, <a href={`${NEXORA_ACCOUNT}/sso/cspm`}>open CSPM with your NEXORA account</a> and upgrade there. That opens your NEXORA organization; scans and findings saved here stay here.
+        </div>
+      )}
       <section className="card" style={{ display: "grid", gap: 16 }} aria-label="Usage this month">{meter("Scans this month", data.scans)}{meter("AI explanations this month", data.ai)}</section>
       <div className="grid g4">
         {data.plans.filter((p: any) => p.id !== "free").map((p: any) => (

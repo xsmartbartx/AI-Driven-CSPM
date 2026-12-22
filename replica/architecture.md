@@ -20,7 +20,7 @@ Inputs: recon.md, features.csv. Decisions on the recon's open questions (default
 | auth | JWT in httpOnly SameSite cookie + CSRF header; scrypt password hash | no extra service |
 | rules engine | pure TS package `lib/cspm-engine` | testable, shared by API and docs |
 | AI | provider interface; Anthropic if `ANTHROPIC_API_KEY` set, else deterministic rule-grounded text | works offline, never invents facts |
-| payments | Stripe Checkout + webhook (test mode only until you go live) | |
+| payments | none here: plans are bought in the NEXORA Console and synced from NEXORA Core (see `deploy.md`) | |
 | design | tokens in `lib/ui-tokens` shared by both apps | one brand |
 
 One database, no microservices. Collectors (AWS) are a Phase 1b module inside the API process, run by a job.
@@ -46,7 +46,7 @@ One database, no microservices. Collectors (AWS) are a Phase 1b module inside th
 | GET /assets | inventory with counts | member | |
 | GET /compliance | framework coverage from findings | member | F06 |
 | GET /usage | plan, quota used | member | F08 |
-| POST /billing/checkout, POST /billing/webhook | Stripe | owner / Stripe sig | F08 |
+| POST /internal/org-plan | plan from NEXORA Core | HMAC with `NEXORA_SYNC_SECRET` | F08 |
 | GET/POST /team, DELETE /team/:id, POST /team/invite, POST /invites/accept | members | admin+ | F09 |
 | GET /audit | audit log | admin+ | |
 | GET/POST/DELETE /api-keys | keys | admin+ | |
