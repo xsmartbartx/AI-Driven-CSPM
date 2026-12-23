@@ -17,7 +17,7 @@ Status 2026-10-14: **ready to deploy to staging, not ready for public launch.** 
 | brand sweep | clean, after narrowing the avoid list to competitor names (see `replica/brand.json` note) |
 | must-haves | 11 of 13 done, 2 partial: plan sync, SSO |
 | open S1 bugs | none. Open S2: no email (verification, reset, invites) |
-| privacy + terms pages | **drafts live on the site, not lawyer-reviewed, brackets to fill** |
+| privacy + terms pages | **drafts live on the site, brackets filled, lawyer review still open** |
 | account deletion | works (tested) |
 | favicon / titles | own, inline SVG; no OG image yet |
 
@@ -26,7 +26,7 @@ Status 2026-10-14: **ready to deploy to staging, not ready for public launch.** 
 2. **Plans from NEXORA**: the shared sync secret on both sides (steps below).
 3. **Nexora SSO handoff**: onenexora.com must mint the token and redirect (below).
 4. ~~Postgres RLS~~ **done** (migration 0003). Two things to confirm on your database: the `cspm_app` role can be created, and the API's database user owns the tables. See "Database roles and row level security" below.
-5. **Lawyer review** of Privacy and Terms; fill the bracketed details; add a cookie notice only if you add non-essential cookies or analytics (today there are none, only the session cookie).
+5. **Lawyer review** of Privacy and Terms (still open; the bracketed details are filled); add a cookie notice only if you add non-essential cookies or analytics (today there are none, only the session cookie).
 6. Rate limiter is per process: fine for one instance, move to Redis before running several.
 
 ## Database roles and row level security
