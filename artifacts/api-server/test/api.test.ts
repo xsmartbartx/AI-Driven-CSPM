@@ -2,6 +2,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import type { Server } from "node:http";
+import { mergeCookies, viaSso } from "./sso.ts";
 
 const SSO = "test-sso-secret-with-at-least-32-characters-ok"; // the API and the Nexora helper both require 32+
 process.env["SSO_SECRET"] = SSO;
@@ -46,8 +47,7 @@ class Client {
     if (this.cookie) headers["cookie"] = this.cookie;
     if (this.key) headers["authorization"] = `Bearer ${this.key}`;
     const res = await fetch(base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: "manual" });
-    const sc = res.headers.get("set-cookie");
-    if (sc) this.cookie = sc.split(";")[0]!;
+    this.cookie = mergeCookies(this.cookie, res);
     const text = await res.text();
     let json: any = null;
     try { json = JSON.parse(text); } catch { /* not json */ }
@@ -358,34 +358,78 @@ test("API keys: read-only keys cannot scan, expiry is enforced, bad options are 
 test("SSO handoff from Nexora", async () => {
   const base_ = { sub: "nx-user-1", email: "Person@Example.com", name: "Pat", org: "nx-org-1", orgName: "Acme" };
   const sso = (o: object = {}, secret = SSO, ttl = 120) => signJwt({ ...base_, jti: `jti-${Math.random()}-${Date.now()}`, ...o }, secret, ttl);
-  const tok = sso();
+  let tok = "";
   const c = new Client();
-  const r = await c.get(`/auth/sso?token=${tok}`);
+  const r = await viaSso(c, (state) => (tok = sso({ state })));
   assert.equal(r.status, 302, r.text);
   const me = (await c.get("/auth/me")).json;
   assert.equal(me.user.email, "person@example.com");
   assert.equal(me.org.name, "Acme");
   assert.equal(me.role, "owner");
-  assert.equal((await new Client().get(`/auth/sso?token=${tok}`)).status, 401); // a link works once
+  const jti = `jti-once-${Date.now()}`;
+  assert.equal((await viaSso(new Client(), (state) => sso({ jti, state }))).status, 302);
+  assert.equal((await viaSso(new Client(), (state) => sso({ jti, state }))).status, 401); // a link works once
   const c2 = new Client();
-  await c2.get(`/auth/sso?token=${sso({ sub: "nx-user-2", email: "two@example.com" })}`);
+  await viaSso(c2, (state) => sso({ sub: "nx-user-2", email: "two@example.com", state }));
   const me2 = (await c2.get("/auth/me")).json;
   assert.equal(me2.role, "viewer");
   assert.equal(me2.org.id, me.org.id);
   const c3 = new Client();
-  await c3.get(`/auth/sso?token=${sso({ sub: "nx-user-3", email: "three@example.com", role: "owner" })}`);
+  await viaSso(c3, (state) => sso({ sub: "nx-user-3", email: "three@example.com", role: "owner", state }));
   assert.equal((await c3.get("/auth/me")).json.role, "viewer");
   // a token NEXORA minted for this app (aud "cspm") works; one for another app, or with a non-string aud, does not
   const c4 = new Client();
-  assert.equal((await c4.get(`/auth/sso?token=${sso({ sub: "nx-user-4", email: "four@example.com", aud: "cspm" })}`)).status, 302);
+  assert.equal((await viaSso(c4, (state) => sso({ sub: "nx-user-4", email: "four@example.com", aud: "cspm", state }))).status, 302);
   assert.equal((await c4.get("/auth/me")).json.user.email, "four@example.com");
   assert.equal((await new Client().get("/auth/options")).json.nexora, true);
-  for (const bad of [sso({}, "other-secret"), sso({}, SSO, -10), sso({}, SSO, 86400), signJwt(base_, SSO, 120), "garbage", sso({ aud: "aurex" }), sso({ aud: ["cspm"] })]) {
-    assert.equal((await new Client().get(`/auth/sso?token=${bad}`)).status, 401);
+  for (const bad of [(state: string) => sso({ state }, "other-secret"), (state: string) => sso({ state }, SSO, -10), (state: string) => sso({ state }, SSO, 86400), (state: string) => signJwt({ ...base_, state }, SSO, 120), () => "garbage", (state: string) => sso({ aud: "aurex", state }), (state: string) => sso({ aud: ["cspm"], state })]) {
+    assert.equal((await viaSso(new Client(), bad)).status, 401);
   }
   const [h, , s] = tok.split(".");
-  const forged = `${h}.${Buffer.from(JSON.stringify({ ...base_, jti: "forged-jti-1", org: "other", exp: 9999999999 })).toString("base64url")}.${s}`;
-  assert.equal((await new Client().get(`/auth/sso?token=${forged}`)).status, 401);
+  const forged = (state: string) => `${h}.${Buffer.from(JSON.stringify({ ...base_, jti: "forged-jti-1", org: "other", exp: 9999999999, state })).toString("base64url")}.${s}`;
+  assert.equal((await viaSso(new Client(), forged)).status, 401);
+});
+
+test("a NEXORA sign-in completes only in the browser that started it", async () => {
+  resetRateLimits();
+  const id = `nx-state-${Date.now()}`;
+  const tok = (o: object = {}) => signJwt({ sub: id, email: `${id}@example.com`, org: `${id}-org`, jti: `jti-${Math.random()}-${Date.now()}`, ...o }, SSO, 120);
+  const cookies = (r: { headers: Headers }) => r.headers.getSetCookie();
+  const start = async () => {
+    const c = new Client();
+    const r = await c.get("/auth/sso");
+    return { c, r, state: new URL(r.headers.get("location")!).searchParams.get("state")! };
+  };
+  // without a state the token is not used: a new sign-in starts, at the configured address
+  const bare = new Client();
+  const r = await bare.get(`/auth/sso?token=${tok()}&next=https://evil.example.com`);
+  assert.equal(r.status, 302);
+  assert.match(r.headers.get("location")!, /^https:\/\/account\.onenexora\.com\/sso\/cspm\?state=[A-Za-z0-9_-]{43}$/);
+  assert.match(cookies(r).join(), /^cspm_sso_state=[A-Za-z0-9_-]{43}; Max-Age=600; Path=\/;.* HttpOnly; SameSite=Lax$/);
+  assert.equal((await bare.get("/auth/me")).status, 401);
+
+  const refused = async (c: Client, token: string, state: string) => {
+    const x = await c.get(`/auth/sso?token=${token}&state=${state}`);
+    assert.equal(x.status, 401);
+    assert.equal(x.json.error.message, "Invalid or expired sign-in link");
+    assert.equal(x.headers.get("location"), null); // no second redirect, so no loop
+    assert.match(cookies(x).join(), /^cspm_sso_state=; .*Expires=Thu, 01 Jan 1970/);
+    assert.equal((await c.get("/auth/me")).status, 401);
+  };
+  const other = "x".repeat(43);
+  const a = await start(); await refused(a.c, tok({ state: other }), other); // another browser's state
+  const b = await start(); await refused(b.c, tok(), b.state); // a token without the claim
+  const d = await start(); await refused(d.c, tok({ state: other }), d.state); // a token for another state
+  const e = await start(); await refused(e.c, tok({ state: "" }), "");
+  const f = await start(); await refused(new Client(), tok({ state: f.state }), f.state); // no cookie
+  // the cookie was cleared by the refusal, so the right answer no longer helps
+  await refused(a.c, tok({ state: a.state }), a.state);
+
+  const g = await start();
+  const ok = await g.c.get(`/auth/sso?token=${tok({ state: g.state })}&state=${g.state}`);
+  assert.equal(ok.status, 302);
+  assert.ok(cookies(ok).some((x) => x.startsWith("cspm_sso_state=;")));
+  assert.equal((await g.c.get("/auth/me")).json.user.email, `${id}@example.com`);
 });
 
 test("sign out everywhere ends every session", async () => {
@@ -432,7 +476,7 @@ test("an invited SSO-only user accepts through their signed-in session; nobody e
   const owner = await signup();
   const email = `sso-inv-${Date.now()}@example.com`;
   const sso = new Client();
-  await sso.get(`/auth/sso?token=${signJwt({ sub: `nx-inv-${Date.now()}`, email, org: `nx-org-inv-${Date.now()}`, orgName: "Own", jti: `jti-inv-${Date.now()}` }, SSO, 120)}`);
+  await viaSso(sso, (state) => signJwt({ sub: `nx-inv-${Date.now()}`, email, org: `nx-org-inv-${Date.now()}`, orgName: "Own", jti: `jti-inv-${Date.now()}`, state }, SSO, 120));
   assert.equal((await sso.get("/auth/me")).json.user.hasPassword, false);
   const inv = await owner.c.post("/team/invite", { email, role: "analyst" });
   const token = inv.json.link.split("/invite/")[1];
@@ -449,9 +493,8 @@ test("an invited SSO-only user accepts through their signed-in session; nobody e
 });
 
 test("SSO-only accounts can delete themselves by typing their email", async () => {
-  const tok = signJwt({ sub: "nx-del-1", email: "sso-del@example.com", org: "nx-org-del", orgName: "Del", jti: `jti-del-${Date.now()}` }, SSO, 120);
   const c = new Client();
-  await c.get(`/auth/sso?token=${tok}`);
+  await viaSso(c, (state) => signJwt({ sub: "nx-del-1", email: "sso-del@example.com", org: "nx-org-del", orgName: "Del", jti: `jti-del-${Date.now()}`, state }, SSO, 120));
   assert.equal((await c.get("/auth/me")).json.user.hasPassword, false);
   assert.equal((await c.call("DELETE", "/auth/me", { password: "anything" })).status, 400);
   assert.equal((await c.call("DELETE", "/auth/me", { confirmEmail: "someone-else@example.com" })).status, 400);
@@ -494,8 +537,7 @@ const corePlan = (plan: string, asOf = Math.floor(Date.now() / 1000), org = NX_O
   ({ clerk_org_id: org, product: "cspm", plan_id: plan, as_of: asOf, current_period_end: null, complimentary: false });
 const ssoInto = async (org: string) => {
   const c = new Client();
-  const tok = signJwt({ sub: `nx-${org}`, email: `${org}@example.com`, name: "Pat", org, orgName: "Acme", jti: `jti-${Math.random()}` }, SSO, 120);
-  assert.equal((await c.get(`/auth/sso?token=${tok}`)).status, 302);
+  assert.equal((await viaSso(c, (state) => signJwt({ sub: `nx-${org}`, email: `${org}@example.com`, name: "Pat", org, orgName: "Acme", jti: `jti-${Math.random()}`, state }, SSO, 120))).status, 302);
   return c;
 };
 
@@ -670,22 +712,26 @@ test("invites are emailed (HTML escaped); a mail failure does not fail the invit
 test("links built by the Nexora helper (lib/nexora-sso) are accepted by the API, once, and only with the shared secret", async () => {
   const { createCspmSignInUrl } = await import("@workspace/nexora-sso");
   const user: import("@workspace/nexora-sso").CspmUser = { id: `kit-${Date.now()}`, email: `Kit-${Date.now()}@example.com`, name: "Kit", orgId: `kit-org-${Date.now()}`, orgName: "Kit Org" };
-  const link = (secret: string, u = user) => { const x = new URL(createCspmSignInUrl({ secret, apiUrl: "http://localhost:8080", user: u })); return `/auth/sso${x.search}`; };
-  assert.equal((await new Client().get(link("a-different-secret-that-is-long-enough-1234"))).status, 401);
+  const open = async (c: Client, secret: string, u = user) => {
+    const state = new URL((await c.get("/auth/sso")).headers.get("location")!).searchParams.get("state")!;
+    const link = `/auth/sso${new URL(createCspmSignInUrl({ secret, apiUrl: "http://localhost:8080", user: u, state })).search}`;
+    return { link, status: (await c.get(link)).status };
+  };
+  assert.equal((await open(new Client(), "a-different-secret-that-is-long-enough-1234")).status, 401);
   const c = new Client();
-  const good = link(SSO);
-  assert.equal((await c.get(good)).status, 302);
+  const good = await open(c, SSO);
+  assert.equal(good.status, 302);
   const me = (await c.get("/auth/me")).json;
   assert.equal(me.user.email, user.email.toLowerCase()); assert.equal(me.org.name, "Kit Org"); assert.equal(me.role, "owner"); assert.equal(me.user.emailVerified, true);
-  assert.equal((await new Client().get(good)).status, 401); // one-time
+  assert.equal((await c.get(good.link)).status, 401); // one-time
   const c2 = new Client();
-  await c2.get(link(SSO, { ...user, id: `${user.id}-b`, email: `b-${user.email}`, role: "admin" }));
+  await open(c2, SSO, { ...user, id: `${user.id}-b`, email: `b-${user.email}`, role: "admin" });
   assert.equal((await c2.get("/auth/me")).json.role, "admin"); // a later user of the same Nexora org joins with the role Nexora asked for (capped at admin)
 });
 
 test("Nexora SSO users are verified immediately", async () => {
   const c = new Client();
-  await c.get(`/auth/sso?token=${signJwt({ sub: `nx-ver-${Date.now()}`, email: `ver-${Date.now()}@example.com`, org: `nx-o-ver-${Date.now()}`, jti: `jti-ver-${Date.now()}` }, SSO, 120)}`);
+  await viaSso(c, (state) => signJwt({ sub: `nx-ver-${Date.now()}`, email: `ver-${Date.now()}@example.com`, org: `nx-o-ver-${Date.now()}`, jti: `jti-ver-${Date.now()}`, state }, SSO, 120));
   assert.equal((await c.get("/auth/me")).json.user.emailVerified, true);
 });
 

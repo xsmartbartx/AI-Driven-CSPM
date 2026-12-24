@@ -1,6 +1,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import type { Server } from "node:http";
+import { mergeCookies, viaSso } from "./sso.ts";
 
 const SSO = "test-sso-secret-with-at-least-32-characters-ok";
 process.env["SSO_SECRET"] = SSO;
@@ -32,16 +33,16 @@ class Client {
     const headers: Record<string, string> = { origin: "http://localhost:5174", "x-csrf": "1" };
     if (this.cookie) headers["cookie"] = this.cookie;
     const res = await fetch(base + path, { headers, redirect: "manual" });
-    const sc = res.headers.get("set-cookie"); if (sc) this.cookie = sc.split(";")[0]!;
+    this.cookie = mergeCookies(this.cookie, res);
     const text = await res.text(); let json: any = null; try { json = JSON.parse(text); } catch { /* not json */ }
-    return { status: res.status, json, text };
+    return { status: res.status, json, text, headers: res.headers };
   }
 }
 /** Signs in through the NEXORA handoff, as NEXORA user `sub` in NEXORA organization `org`. */
 async function viaNexora(sub: string, email: string, org: string) {
   resetRateLimits();
   const c = new Client();
-  const r = await c.get(`/auth/sso?token=${signJwt({ sub, email, org, orgName: org, jti: `jti-${Math.random()}` }, SSO, 120)}`);
+  const r = await viaSso(c, (state) => signJwt({ sub, email, org, orgName: org, jti: `jti-${Math.random()}`, state }, SSO, 120));
   assert.equal(r.status, 302, r.text);
   return c;
 }

@@ -46,6 +46,8 @@ export const config = {
    * every organization keeps the plan it has, and a new one starts on Free. */
   nexoraSyncSecret: process.env["NEXORA_SYNC_SECRET"] ?? "",
   nexoraApiUrl: process.env["NEXORA_API_URL"] ?? "https://api.onenexora.com",
+  /** Where a NEXORA sign-in starts: the account app's page for CSPM. */
+  nexoraSignInUrl: process.env["NEXORA_SIGN_IN_URL"] || "https://account.onenexora.com/sso/cspm",
   /** Where plans are bought and managed. */
   nexoraConsoleUrl: process.env["NEXORA_CONSOLE_URL"] ?? "https://console.onenexora.com",
   corePlanSyncMinutes: Math.min(1440, Math.max(5, Number(process.env["CORE_PLAN_SYNC_MINUTES"] ?? 60) || 60)), // at least once a day

@@ -81,7 +81,7 @@ Front-end build vars: `VITE_API_URL=https://api.cspm.onenexora.com` (both), `VIT
 | `lib/nexora-sso` | one-file helper for the Nexora console to mint sign-in links | `replica/nexora-sso.md` |
 
 ## Nexora SSO handoff (needs a change on onenexora.com)
-The console server signs a 2-minute, one-use token and redirects the browser to the URL it prints. Reference implementation: `deploy/make-sso-token.mjs` (HMAC-SHA256, claims sub, email, name, org, orgName, role, jti, exp). Rules: sign server-side only, share `SSO_SECRET` with the API only through your secret store, role claim is capped at `admin`, the first user of a new Nexora org becomes the CSPM owner. Add an "Open CSPM" button in the Nexora console that hits that route.
+The console server signs a 2-minute, one-use token and redirects the browser to the URL it prints. Reference implementation: `deploy/make-sso-token.mjs` (HMAC-SHA256, claims sub, email, name, org, orgName, role, jti, state, exp). Rules: sign server-side only, share `SSO_SECRET` with the API only through your secret store, role claim is capped at `admin`, the first user of a new Nexora org becomes the CSPM owner. Add an "Open CSPM" button in the Nexora console that hits that route.
 
 ## Watch it (first week)
 Not set up (needs your accounts): error tracking (Sentry or host), uptime checks on `https://api.cspm.onenexora.com/api/healthz` and the site, log retention, an alert to your email. Watch: signups, first scan within a day of signup, 402 quota errors, `billing.plan_synced` entries in the audit log, 5xx rate, DB size and connections. Do the core flow on the live site yourself (signup, sample scan, findings, accept a risk, sign out), then on your phone.
