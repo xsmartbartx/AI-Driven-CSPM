@@ -20,6 +20,7 @@ export async function GET(req: Request) {
   const url = createCspmSignInUrl({
     secret: process.env.CSPM_SSO_SECRET!,
     apiUrl: "https://api.cspm.onenexora.com",
+    state: new URL(req.url).searchParams.get("state") ?? undefined,
     user: { id: session.userId, email: session.email, name: session.name, orgId: org.id, orgName: org.name,
             role: org.role === "admin" ? "admin" : "viewer" },   // owner is never granted this way
   });
@@ -35,12 +36,13 @@ Then add an **"Open CSPM"** button in the console (and on the CSPM product page 
 | `email` | **trusted and marked confirmed**, so only send addresses Nexora has verified |
 | first user of an organization | becomes the CSPM **owner** |
 | later users of the same organization | join with the `role` sent (`viewer` default, `analyst`, `admin`); `owner` is never accepted |
+| `state` | must be the one this browser started with. `GET /api/auth/sso` without it stores a random `state` in a 10-minute cookie and redirects to `NEXORA_SIGN_IN_URL?state=...`; NEXORA signs it into the token and returns it as `&state=` |
 | `jti` | one-time: a link used twice is refused |
 | `exp` | the API refuses links expiring more than 10 minutes ahead of its own clock; the helper caps them at 9 minutes (default 2) to leave room for clock differences. Keep the console server's clock synced (NTP). |
 Then it sets its session cookie and redirects to the dashboard. Role changes made in CSPM's Team page are not overwritten on later sign-ins (the role claim only applies when a person first joins).
 
 ## 4. Check it
-1. Locally: `SSO_SECRET=<secret> API_URL=http://localhost:8080 node deploy/make-sso-token.mjs you@example.com "You" nexora-user-1 nexora-org-1 "Acme"` prints a URL; open it in a browser: you should land in the dashboard as owner of "Acme". Open the same URL again: it must be refused.
+1. Locally: open `http://localhost:8080/api/auth/sso` in a browser and copy `state` from the address it sends you to. Then `STATE=<state> SSO_SECRET=<secret> API_URL=http://localhost:8080 node deploy/make-sso-token.mjs you@example.com "You" nexora-user-1 nexora-org-1 "Acme"` prints a URL; open it in the same browser: you should land in the dashboard as owner of "Acme". Open the same URL again: it must be refused.
 2. In production, after wiring the button: click it from the Nexora console as a normal user, check you arrive signed in, check the audit log shows `auth.sso`.
 3. Negative checks: a link older than 10 minutes, an edited token, or one signed with another secret must all return 401.
 

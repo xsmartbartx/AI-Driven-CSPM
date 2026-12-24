@@ -692,7 +692,10 @@ test.describe("F08 quota and upgrade", () => {
   });
   test("F08-N2 an organization from NEXORA upgrades in the NEXORA Console", async ({ page }) => {
     const id = Date.now();
-    const link = createCspmSignInUrl({ secret: SSO_SECRET, apiUrl: "http://localhost:5274", user: { id: `user_e2e${id}`, email: uniqueEmail("nx"), name: "Pat", orgId: `org_e2e${id}`, orgName: "Acme" } });
+    // the browser starts the sign-in here; NEXORA would send it back with the same state
+    const start = await page.request.get("/api/auth/sso", { maxRedirects: 0 });
+    const state = new URL(start.headers()["location"]!).searchParams.get("state")!;
+    const link = createCspmSignInUrl({ secret: SSO_SECRET, apiUrl: "http://localhost:5274", state, user: { id: `user_e2e${id}`, email: uniqueEmail("nx"), name: "Pat", orgId: `org_e2e${id}`, orgName: "Acme" } });
     await page.goto(link);
     await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
     await page.goto("/usage");

@@ -24,6 +24,13 @@ test("lifetime is clamped to 10 seconds..9 minutes, leaving a minute of clock sk
   const short = claims(createCspmToken({ secret, user, ttlSeconds: 1 })); assert.equal(short.exp - short.iat, 10);
 });
 
+test("state is signed into the token and repeated in the address, and left out when not given", () => {
+  const x = new URL(createCspmSignInUrl({ secret, apiUrl: "http://localhost:8080", user, state: "s".repeat(43) }));
+  assert.equal(x.searchParams.get("state"), "s".repeat(43));
+  assert.equal(claims(x.searchParams.get("token")!).state, "s".repeat(43));
+  assert.ok(!("state" in claims(createCspmToken({ secret, user }))));
+});
+
 test("refuses weak secrets and bad input", () => {
   assert.throws(() => createCspmToken({ secret: "short", user }), /32 characters/);
   assert.throws(() => createCspmToken({ secret, user: { ...user, email: "not-an-email" } }), /valid email/);

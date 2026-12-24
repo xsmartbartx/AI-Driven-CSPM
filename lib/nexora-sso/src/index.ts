@@ -5,11 +5,12 @@
 //     secret: process.env.CSPM_SSO_SECRET!,            // same value as SSO_SECRET on the CSPM API
 //     apiUrl: "https://api.cspm.onenexora.com",
 //     user: { id: session.userId, email: session.email, name: session.name, orgId: org.id, orgName: org.name, role: "viewer" },
+//     state: request.query.state,                       // CSPM's own nonce: sent back as is, in the token and in the address
 //   });
 //   return Response.redirect(url, 302);                  // from a route that first checks the user is signed in to Nexora
 //
 // What the CSPM API enforces on its side (so do not rely on this file for security): HS256 signature, expiry at most
-// 10 minutes ahead, a one-time `jti` (a replayed link is refused), the role claim capped at "admin", and the first
+// 10 minutes ahead, the `state` of the browser that started the sign-in (a link without it only starts one), a one-time `jti` (a replayed link is refused), the role claim capped at "admin", and the first
 // user of a Nexora organization becoming its CSPM owner.
 import { createHmac, randomUUID } from "node:crypto";
 
@@ -31,8 +32,8 @@ export interface CspmUser {
 const b64u = (v: string | object) => Buffer.from(typeof v === "string" ? v : JSON.stringify(v)).toString("base64url");
 
 /** Signed token only. Prefer createCspmSignInUrl. */
-export function createCspmToken(opts: { secret: string; user: CspmUser; ttlSeconds?: number; now?: () => number }): string {
-  const { secret, user } = opts;
+export function createCspmToken(opts: { secret: string; user: CspmUser; state?: string; ttlSeconds?: number; now?: () => number }): string {
+  const { secret, user, state } = opts;
   if (!secret || secret.length < 32) throw new Error("secret must be at least 32 characters");
   if (!user.id || !user.orgId || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(user.email)) throw new Error("user needs id, orgId and a valid email");
   // The CSPM API rejects tokens that expire more than 600 seconds after ITS clock. Stay well below that so a Nexora
@@ -42,14 +43,14 @@ export function createCspmToken(opts: { secret: string; user: CspmUser; ttlSecon
   const head = b64u({ alg: "HS256", typ: "JWT" });
   const body = b64u({
     sub: user.id, email: user.email, name: user.name, org: user.orgId, orgName: user.orgName,
-    role: user.role ?? "viewer", jti: randomUUID(), iat: now, exp: now + ttl,
+    role: user.role ?? "viewer", jti: randomUUID(), iat: now, exp: now + ttl, state,
   });
   const sig = createHmac("sha256", secret).update(`${head}.${body}`).digest("base64url");
   return `${head}.${body}.${sig}`;
 }
 
-export function createCspmSignInUrl(opts: { secret: string; apiUrl: string; user: CspmUser; ttlSeconds?: number }): string {
+export function createCspmSignInUrl(opts: { secret: string; apiUrl: string; user: CspmUser; state?: string; ttlSeconds?: number }): string {
   const base = opts.apiUrl.replace(/\/+$/, "");
   if (!/^https:\/\//.test(base) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(base)) throw new Error("apiUrl must be https (http only for localhost)");
-  return `${base}/api/auth/sso?token=${createCspmToken(opts)}`;
+  return `${base}/api/auth/sso?token=${createCspmToken(opts)}${opts.state ? `&state=${encodeURIComponent(opts.state)}` : ""}`;
 }

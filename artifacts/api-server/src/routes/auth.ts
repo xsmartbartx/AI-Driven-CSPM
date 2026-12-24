@@ -10,6 +10,7 @@ import { audit } from "../lib/audit";
 import { lockNexoraOrg } from "../services/core-plans";
 import { resetEmail, verifyEmail } from "../services/mail-templates";
 import type { Queryable } from "@workspace/db";
+import { sameState, startNexoraSignIn, takeState } from "../lib/sso-state";
 
 /** One-time email token: only its hash is stored, the token exists only in the email. */
 async function issueEmailToken(q: Queryable, userId: string, kind: "reset" | "verify", ttl: string) {
@@ -74,13 +75,19 @@ r.get("/auth/me", async (req, res) => {
 /** Which sign-ins this server offers, for the sign-in page. */
 r.get("/auth/options", (_req, res) => { res.json({ nexora: !!config.ssoSecret }); });
 
-/** Nexora handoff: onenexora.com signs a short-lived token with SSO_SECRET and sends the user here. */
+/**
+ * Nexora handoff: onenexora.com signs a short-lived token with SSO_SECRET and sends the user here. Only a sign-in this
+ * browser started is completed; an address without `state` starts one, and its token is not used.
+ */
 r.get("/auth/sso", rateLimit("sso", 30, 60_000), async (req, res) => {
   if (!config.ssoSecret) throw new HttpError(503, "sso_disabled", "Single sign-on is not configured");
-  const c = verifyJwt<{ sub: string; email: string; name?: string; org: string; orgName?: string; role?: string; jti?: string; exp: number; aud?: unknown }>(String(req.query["token"] ?? ""), config.ssoSecret);
+  if (req.query["state"] === undefined) return startNexoraSignIn(res);
+  const state = takeState(req, res);
+  if (!sameState(req.query["state"], state)) throw unauthorized("Invalid or expired sign-in link");
+  const c = verifyJwt<{ sub: string; email: string; name?: string; org: string; orgName?: string; role?: string; jti?: string; exp: number; aud?: unknown; state?: unknown }>(String(req.query["token"] ?? ""), config.ssoSecret);
   // NEXORA's account app names the app a token is for; one minted for another app is refused here
   if (c && c.aud !== undefined && c.aud !== "cspm") throw unauthorized("This sign-in link is for a different app");
-  if (!c || typeof c.sub !== "string" || typeof c.org !== "string" || !z.string().email().safeParse(c.email).success) throw unauthorized("Invalid or expired sign-in link");
+  if (!c || !sameState(c.state, state) || typeof c.sub !== "string" || typeof c.org !== "string" || !z.string().email().safeParse(c.email).success) throw unauthorized("Invalid or expired sign-in link");
   if (c.exp - Date.now() / 1000 > 600) throw unauthorized("Sign-in link is valid for too long");
   if (typeof c.jti !== "string" || c.jti.length < 8) throw unauthorized("Invalid sign-in link");
   // one-time use: a replayed link is rejected
